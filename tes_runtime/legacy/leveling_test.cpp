@@ -284,6 +284,17 @@ void ClassCases() {
           "a stage rule: each quest, stage and value, then the otherwise");
 }
 
+// The fixture's GMST.txt has one translated class and one translated text of the runtime's own.
+void TextCases() {
+    std::printf("the runtime's own texts are settings, English without a translation\n");
+    Check(RowTitle("Class", "Barbarian") == "Sample Barbarian", "a translated class shows its translation");
+    Check(RowTitle("Class", "SpellBlade McKay") == "SpellBlade McKay", "any other its name");
+    Check(Filled(GmstText("sRuntimeSpellCost", "Magicka %s    Price %s of %s gold"), {"5", "%s", "90"}) ==
+              "Sample 5, %s / 90", "each value goes in its own place");
+    Check(Filled("no place", {"5"}) == "no place" && Filled("%s and %s", {"1"}) == "1 and %s",
+          "a text with too few or too many places");
+}
+
 void GoverningCases() {
     std::printf("each Skyrim skill's governing attribute\n");
     Check(GoverningAttribute(6) == kStrength, "One-Handed: Long Blade's Strength");
@@ -324,6 +335,7 @@ void ChosenAttributeCases() {
 int main() {
     ClearScriptTables();
     LoadScriptTables(FixtureDir());
+    TextCases();
     Hooks().baseActorValue = FakeBase;
     Hooks().setActorValue = FakeSet;
     Hooks().actorValue = FakeValue;

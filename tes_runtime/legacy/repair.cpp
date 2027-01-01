@@ -58,12 +58,6 @@ std::string Percent(float share) {
     return text;
 }
 
-// `text` with its first %s replaced by `value`.
-std::string Fill(std::string text, const std::string& value) {
-    const std::size_t at = text.find("%s");
-    return at == std::string::npos ? text : text.replace(at, 2, value);
-}
-
 std::string FormName(void* form) {
     Carried item;
     item.form = form;
@@ -120,8 +114,9 @@ Row BaseRow(const Carried& item) {
 
 // What `means` calls for, named when none of it is carried.
 std::string Missing(int means) {
-    if (means & kHammer) return "Needs hammer";
-    return means & (kMetal | kElectronics) ? "Needs parts" : "Needs spare";
+    if (means & kHammer) return GmstText("sRuntimeNeedsHammer", "Needs hammer");
+    return means & (kMetal | kElectronics) ? GmstText("sRuntimeNeedsParts", "Needs parts")
+                                           : GmstText("sRuntimeNeedsSpare", "Needs spare");
 }
 
 // The player's own rows for `item`: one for each way to mend it that is at hand.
@@ -130,7 +125,8 @@ void AddOwnRows(const std::vector<Carried>& carried, const Carried& item, std::v
     const int means = item.kind->weapon.means;
     if (item.kind->rules->game == Game::kOblivion && Enchanted(item) && PlayerSkill(*item.kind) < kEnchantedSkill) {
         Row row = BaseRow(item);
-        row.means = "Needs skill 50";
+        row.means = mw::Filled(GmstText("sRuntimeNeedsSkill", "Needs skill %s"),
+                               {std::to_string(static_cast<int>(kEnchantedSkill))});
         rows->push_back(row);
         return;
     }
@@ -146,7 +142,7 @@ void AddOwnRows(const std::vector<Carried>& carried, const Carried& item, std::v
     if (means & kSpare) {
         Row row = BaseRow(item);
         row.spare = CheapestSpare(carried, item);
-        row.means = "Spare";
+        row.means = GmstText("sRuntimeSpare", "Spare");
         row.ready = row.spare.form != nullptr;
         if (row.ready) rows->push_back(row);
     }
@@ -204,7 +200,7 @@ void SpendHammer(const Row& row, const Tool& tool, float skill) {
     const std::string name = FormName(row.tool);
     Remove(PlayerRef(), row.tool, nullptr);
     Log("repair: %s is used up", name.c_str());
-    Notify(Fill(GmstText("sNotifyMessage51", "Your %s has been used up."), name));
+    Notify(mw::Filled(GmstText("sNotifyMessage51", "Your %s has been used up."), {name}));
 }
 
 void UseHammer(const Row& row, const Tool& tool) {

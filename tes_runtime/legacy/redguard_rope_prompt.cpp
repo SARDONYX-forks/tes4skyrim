@@ -21,6 +21,7 @@
 #include "log.h"
 #include "main_thread.h"
 #include "main_tick.h"
+#include "script_tables.h"
 #include "settings.h"
 
 namespace tesruntime::redguard {
@@ -79,17 +80,17 @@ CustomMenu& Menu() {
 
 std::vector<Hint> HintsFor(RopePrompt prompt, std::uint32_t device) {
     const Key activate = KeyFor(device, "Activate");
-    if (prompt == RopePrompt::kNear) return {{{activate}, "Grab rope"}};
+    if (prompt == RopePrompt::kNear) return {{{activate}, mw::GmstText("sRuntimeRopeGrab", "Grab rope")}};
     std::vector<Hint> hints;
     if (device >= kGamepad) {
         const Key stick = KeyFor(device, "Move");
-        hints = {{{stick}, "Left and right in turn to swing"}, {{stick}, "Up and down to climb"}};
+        hints = {{{stick}, mw::GmstText("sRuntimeRopeSwingStick", "Left and right in turn to swing")}, {{stick}, mw::GmstText("sRuntimeRopeClimbStick", "Up and down to climb")}};
     } else {
-        hints = {{{KeyFor(device, "Strafe Left"), KeyFor(device, "Strafe Right")}, "Alternate to swing"},
-                 {{KeyFor(device, "Forward"), KeyFor(device, "Back")}, "Climb"}};
+        hints = {{{KeyFor(device, "Strafe Left"), KeyFor(device, "Strafe Right")}, mw::GmstText("sRuntimeRopeSwing", "Alternate to swing")},
+                 {{KeyFor(device, "Forward"), KeyFor(device, "Back")}, mw::GmstText("sRuntimeRopeClimb", "Climb")}};
     }
-    hints.push_back({{KeyFor(device, "Jump")}, "Leap off"});
-    hints.push_back({{activate}, "Let go"});
+    hints.push_back({{KeyFor(device, "Jump")}, mw::GmstText("sRuntimeRopeLeap", "Leap off")});
+    hints.push_back({{activate}, mw::GmstText("sRuntimeRopeLetGo", "Let go")});
     return hints;
 }
 

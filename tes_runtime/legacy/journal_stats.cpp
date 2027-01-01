@@ -155,7 +155,7 @@ void Tick() {
     if (AwaitingTranslation(view)) return;
     MovieSetNumber(view, kOurs.c_str(), 1);
     const int before = Length(view, kCategories);
-    AddCategory(view, "Character", CharacterRows());
+    AddCategory(view, GmstText("sRuntimeCharacter", "Character"), CharacterRows());
     AddCategory(view, GmstText("sFaction", "Faction"), FactionRows());
     AddGames(view);
     MovieInvokeMethod(view, (kPage + ".CategoryList").c_str(), "InvalidateData", nullptr, 0);

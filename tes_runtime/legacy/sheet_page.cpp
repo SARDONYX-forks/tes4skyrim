@@ -12,6 +12,7 @@
 #include "ids.h"
 #include "main_thread.h"
 #include "radiation.h"
+#include "script_tables.h"
 #include "stat_rows.h"
 #include "stat_tip.h"
 
@@ -22,7 +23,8 @@ namespace {
 // The needle's last rads (HUDMainMenu::UpdateRadMeter).
 constexpr float kMaxRads = 1000.0f;
 
-constexpr const char* kKindNames[] = {"", "Reputation", "Factions", "Bounty"};
+constexpr const char* kKindNames[][2] = {
+    {"", ""}, {"sReputation", "Reputation"}, {"sRuntimeFactions", "Factions"}, {"sBounty", "Bounty"}};
 
 using EquipFn = void (*)(void* vm, std::uint32_t stack, void* actor, void* form, bool prevent, bool silent);
 
@@ -112,8 +114,8 @@ Lines ByKind(const Lines& all) {
         for (Line& line : group) {
             if (named[line.name] > 1 && !line.game.empty()) line.name += " (" + line.game + ")";
         }
-        const std::string name = kKindNames[static_cast<int>(kind)];
-        AddGroup(page, "standing " + name, name, group);
+        const auto& name = kKindNames[static_cast<int>(kind)];
+        AddGroup(page, std::string("standing ") + name[1], GmstText(name[0], name[1]), group);
     }
     return page;
 }
@@ -169,15 +171,16 @@ bool RadiationShown() { return CurrentRadiation().on; }
 
 void AddRadiation(Lines& out) {
     const RadiationView now = CurrentRadiation();
-    Line heading{"Radiation", now.sickness};
+    Line heading{GmstText("sRuntimeRadiation", "Radiation"), now.sickness};
     heading.heading = true;
     out.push_back(std::move(heading));
-    Line rads{"Rads", Whole(now.rads)};
+    Line rads{GmstText("sRuntimeRads", "Rads"), Whole(now.rads)};
     rads.meter = std::clamp(now.rads / kMaxRads, 0.0f, 1.0f);
     out.push_back(std::move(rads));
-    out.push_back({"Radiation Resistance", Whole(now.resistance) + "%"});
-    if (now.exposure > 0.0f) out.push_back({"Exposure", "+" + Whole(now.exposure) + " a second"});
-    if (now.healthCut > 0.0f) out.push_back({"Health", "-" + Whole(now.healthCut)});
+    out.push_back({GmstText("sRuntimeRadiationResistance", "Radiation Resistance"), Whole(now.resistance) + "%"});
+    if (now.exposure > 0.0f) out.push_back({GmstText("sRuntimeExposure", "Exposure"),
+                                             Filled(GmstText("sRuntimePerSecond", "+%s a second"), {Whole(now.exposure)})});
+    if (now.healthCut > 0.0f) out.push_back({GmstText("sHealth", "Health"), "-" + Whole(now.healthCut)});
     for (void* form : gamecalls::RadiationMedicines()) {
         const CarriedItem held = Carried(form);
         if (held.count <= 0) continue;

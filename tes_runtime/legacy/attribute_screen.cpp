@@ -95,10 +95,12 @@ void PushPicture() {
 
 void PushAll() {
     PushPicture();
-    const std::string left = "Attribute points left: " + std::to_string(g_points);
+    const std::string left = Filled(GmstText("sRuntimeAttributePointsLeft", "Attribute points left: %s"),
+                                    {std::to_string(g_points)});
     Menu().SetText("_root.LevelText.text", left.c_str());
     Menu().SetText("_root.Description.text",
-                   "Click an attribute to raise it, or the - beside it to lower it.");
+                   GmstText("sRuntimeAttributeHelp",
+                            "Click an attribute to raise it, or the - beside it to lower it.").c_str());
     for (int attribute = 0; attribute < kAttributeCount; ++attribute) PushAttribute(attribute);
     for (int i = 0; i < sl::kCoins; ++i) {
         Menu().SetNumber(("_root.Coin" + std::to_string(i) + "._visible").c_str(), 0);

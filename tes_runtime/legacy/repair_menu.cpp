@@ -100,7 +100,7 @@ void Push() {
     std::lock_guard<std::mutex> lock(g_lock);
     const bool seller = g_session.seller != 0;
     SetText("_root.Title.text", seller ? GmstText("sServiceRepairTitle", "Repair") : GmstText("sRepair", "Repair"));
-    SetText("_root.Question.text", g_rows.empty() ? "Nothing needs repair."
+    SetText("_root.Question.text", g_rows.empty() ? GmstText("sRuntimeNothingToRepair", "Nothing needs repair.")
                                                   : GmstText("sRepairServiceTitle", "Which item do you want to repair?"));
     std::vector<std::string> names;
     for (const Row& row : g_rows) names.push_back(Fitted(row.name));

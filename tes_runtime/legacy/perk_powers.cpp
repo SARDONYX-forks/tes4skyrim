@@ -27,6 +27,7 @@
 #include "perk_trees.h"
 #include "radiation.h"
 #include "ref_handle.h"
+#include "script_tables.h"
 
 namespace tesruntime::mw {
 
@@ -62,10 +63,6 @@ constexpr limbs::Limb kEyeForEye[] = {limbs::kHead, limbs::kLeftArm, limbs::kRig
 
 // How long the player's own nuclear blast may still reach the player.
 constexpr ULONGLONG kSpareMs = 2000;
-
-constexpr const char* kLuckyText = "It's Just Lucky You're Alive! (+4 Luck for 3 minutes)";
-constexpr const char* kCampfireText = "Would you like to craft or sleep?";
-constexpr const char* kCampfireInCombat = "You cannot use the campfire while in combat.";
 
 // What the karma perks leave in the save: that each has been paid for, and the karma the first was bought with.
 constexpr const char* kOwner = "perkpowers|player";
@@ -204,7 +201,7 @@ void TickLucky(void* player) {
     for (const FormRef& ref : PerkForms("luckyalive")) {
         if (void* spell = gamecalls::Form(&ref)) {
             gamecalls::CastForm(spell, player, player);
-            gamecalls::Notify(kLuckyText);
+            gamecalls::Notify(GmstText("sRuntimeLuckyAlive", "It's Just Lucky You're Alive! (+4 Luck for 3 minutes)"));
             return;
         }
     }
@@ -319,11 +316,12 @@ bool CampfireTakesActivation(void* base, void* ref, void* activator) {
     for (const FormRef& form : PerkForms("campfire")) campfire = campfire || gamecalls::Form(&form) == base;
     if (!campfire) return false;
     if (g_inCombat && g_inCombat(PapyrusVm(), 0, activator)) {
-        gamecalls::Notify(kCampfireInCombat);
+        gamecalls::Notify(GmstText("sRuntimeCampfireInCombat", "You cannot use the campfire while in combat."));
         return true;
     }
     g_bench = FormIdOf(ref);
-    gamecalls::ShowBox(kCampfireText, {"Craft", "Sleep"}, OnCampfireChoice);
+    gamecalls::ShowBox(GmstText("sRuntimeCampfire", "Would you like to craft or sleep?"),
+                       {GmstText("sRuntimeCraft", "Craft"), GmstText("sRuntimeSleep", "Sleep")}, OnCampfireChoice);
     return true;
 }
 

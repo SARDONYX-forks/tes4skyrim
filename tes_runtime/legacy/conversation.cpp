@@ -81,6 +81,8 @@ constexpr int kServiceSpellmaking = 6;
 // The vanilla text of the row's GMST, used only when a chain stages none.
 constexpr const char* kBarterFallback = "Barter";
 
+std::string ByeText() { return GmstText("sGoodbye", "Goodbye"); }
+
 struct Item {
     Kind kind;
     std::string text;
@@ -329,7 +331,7 @@ void AppendAnswers(Pane* pane) {
         lines.push_back({choice.text, {0, 0, HotKind::Choice, "", choice.index}});
     }
     if (State().goodbye) {
-        lines.push_back({layout::kGoodbye, {0, 0, HotKind::Goodbye, "", 0}});
+        lines.push_back({ByeText(), {0, 0, HotKind::Goodbye, "", 0}});
     }
     for (std::size_t i = 0; i < lines.size(); ++i) {
         pane->Text(i ? "\n" : "\n\n");
@@ -520,7 +522,7 @@ void RebuildItems() {
 // ----------------------------------------------------------- the rest of it
 
 void PushBye() {
-    SetMenuText(Path(layout::kFieldBye, ".text").c_str(), layout::kGoodbye);
+    SetMenuText(Path(layout::kFieldBye, ".text").c_str(), ByeText().c_str());
     unsigned color = g_hoverBye ? Colors().normalOver
                                 : Colors().normal;
     if (ByeLocked()) color = Colors().disabled;

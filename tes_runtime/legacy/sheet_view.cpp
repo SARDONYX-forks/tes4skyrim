@@ -27,7 +27,10 @@ namespace {
 namespace sl = sheet_layout;
 
 constexpr const char* kPlayer = "player";
-constexpr const char* kTopicNames[kTopics] = {"Condition", "Standing", "Records", "Radio"};
+constexpr const char* kTopicNames[kTopics][2] = {{"sRuntimeTabCondition", "Condition"},
+                                                  {"sRuntimeTabStanding", "Standing"},
+                                                  {"sRuntimeTabRecords", "Records"},
+                                                  {"sRuntimeTabRadio", "Radio"}};
 
 // Rows the wheel moves per notch, and how often what the sheet shows is looked at again.
 constexpr int kWheelRows = 3;
@@ -149,7 +152,7 @@ void DrawTabs(const std::vector<int>& topics) {
         Show("TabName", i, shown);
         Show("TabBack", i, shown);
         if (!shown) continue;
-        Text("TabName", i, kTopicNames[topics[i]]);
+        Text("TabName", i, GmstText(kTopicNames[topics[i]][0], kTopicNames[topics[i]][1]));
         Number("TabName", i, "._x", first + i * sl::kTabStep);
         Number("TabBack", i, "._x", first + i * sl::kTabStep);
         Number("TabName", i, ".textColor", topics[i] == g_view.topic ? Colors().header : Colors().disabled);

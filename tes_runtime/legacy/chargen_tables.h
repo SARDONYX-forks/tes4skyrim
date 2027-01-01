@@ -98,6 +98,10 @@ const std::vector<SignRow>& MenuSigns();
 
 // A menu row by name, case-insensitively, or null.
 const ClassRow* FindClassRow(const std::string& name);
+
+// What a class or birthsign (`kind` "Class" or "Sign") is called on screen: the text sRuntime<kind><name>, else
+// its name. The name itself is its identity: the save, the quiz and its picture go by it.
+std::string RowTitle(const std::string& kind, const std::string& name);
 const SignRow* FindSignRow(const std::string& name);
 
 // `names`' index of `name`, case-insensitively, or -1.

@@ -28,6 +28,7 @@ namespace {
 
 namespace sl = mw::spellmaking_layout;
 using mw::Colors;
+using mw::Filled;
 using mw::GmstText;
 using mw::PostToMainThread;
 using mw::PostToUiThread;
@@ -92,11 +93,11 @@ Part* Chosen() {
 // ------------------------------------------------------------- the text ----
 
 std::string RangeName(const Range& range) {
-    std::string name = "On ground";
+    std::string name = GmstText("sRuntimeRangeGround", "On ground");
     if (range.delivery == kSelf) name = GmstText("sRangeSelf", "Self");
     if (range.delivery == kTargetActor) name = GmstText("sRangeTouch", "Touch");
     if (range.delivery == kAimed) name = GmstText("sRangeTarget", "Target");
-    return range.cast == kConcentration ? name + ", concentration" : name;
+    return range.cast == kConcentration ? Filled(GmstText("sRuntimeConcentration", "%s, concentration"), {name}) : name;
 }
 
 // The three numbers of an effect, as the bars hold them.
@@ -133,14 +134,17 @@ std::string Summary(const Part& part) {
     std::string text = part.Name();
     const Bar magnitude = BarOf(part, 0), duration = BarOf(part, 1), area = BarOf(part, 2);
     if (magnitude.used) text += " " + std::to_string(magnitude.value);
-    if (duration.used) text += " for " + std::to_string(duration.value) + "s";
-    if (area.used && area.value) text += " in " + std::to_string(area.value) + "ft";
+    if (duration.used) text += " " + Filled(GmstText("sRuntimeForSeconds", "for %ss"), {std::to_string(duration.value)});
+    if (area.used && area.value) text += " " + Filled(GmstText("sRuntimeInFeet", "in %sft"), {std::to_string(area.value)});
     return text + ", " + RangeName(part.Chosen());
 }
 
 std::string Fitted(std::string text, double room) {
     if (mw::TextWidth(text) <= room) return text;
-    while (!text.empty() && mw::TextWidth(text + "...") > room) text.pop_back();
+    while (!text.empty() && mw::TextWidth(text + "...") > room) {
+        while (text.size() > 1 && (static_cast<unsigned char>(text.back()) & 0xC0) == 0x80) text.pop_back();
+        text.pop_back();
+    }
     return text + "...";
 }
 
@@ -170,6 +174,9 @@ std::vector<std::string> Wrapped(const std::string& text, double room, int count
 
 // ------------------------------------------------------------ the movie ----
 
+std::string YourSpellsTitle() { return GmstText("sRuntimeYourSpells", "Your spells"); }
+std::string KnownEffectsTitle() { return GmstText("sRuntimeKnownEffects", "Known effects"); }
+
 void PushList() {
     std::vector<std::string> names;
     if (g_state.showMade) {
@@ -181,7 +188,7 @@ void PushList() {
     if (!g_state.showMade) g_list.chosen = -1;
     g_list.Scroll(0);
     g_list.Push(Menu(), names);
-    SetText("LeftHeader", g_state.showMade ? "Your spells" : "Known effects");
+    SetText("LeftHeader", g_state.showMade ? YourSpellsTitle() : KnownEffectsTitle());
 }
 
 void PushBar(const Part* part, int index) {
@@ -208,8 +215,9 @@ void PushSpell() {
     }
     const Part* part = Chosen();
     SetText("EditName", part ? part->Name() : "");
-    SetText("EditRange", part ? "Range: " + RangeName(part->Chosen()) : "");
-    SetText("EditStat", part && !part->ChosenStat().name.empty() ? "Affects: " + part->ChosenStat().name : "");
+    SetText("EditRange", part ? Filled(GmstText("sRuntimeEffectRange", "Range: %s"), {RangeName(part->Chosen())}) : "");
+    SetText("EditStat", part && !part->ChosenStat().name.empty()
+                            ? Filled(GmstText("sRuntimeEffectAffects", "Affects: %s"), {part->ChosenStat().name}) : "");
     for (int bar = 0; bar < sl::kBars; ++bar) PushBar(part, bar);
     const std::vector<std::string> about = Wrapped(part ? part->About() : "", sl::kPart0W - 6, sl::kAboutLines);
     for (int i = 0; i < sl::kAboutLines; ++i) {
@@ -220,8 +228,9 @@ void PushSpell() {
 std::string CostLine() {
     const Quote& quote = g_state.quote;
     if (g_state.parts.empty()) return "";
-    std::string text = "Magicka " + std::to_string(static_cast<int>(quote.cost)) + "    Price " +
-                       std::to_string(quote.gold) + " of " + std::to_string(g_state.gold) + " gold";
+    std::string text = Filled(GmstText("sRuntimeSpellCost", "Magicka %s    Price %s of %s gold"),
+                              {std::to_string(static_cast<int>(quote.cost)), std::to_string(quote.gold),
+                               std::to_string(g_state.gold)});
     if (quote.skill && !quote.school.empty()) text += "    " + quote.school + " " + std::to_string(quote.skill);
     return text;
 }
@@ -231,13 +240,14 @@ void Push() {
     SetText("Title", GmstText("sSpellmakingMenuTitle", "Spellmaking"));
     SetText("NameLabel", GmstText("sName", "Name"));
     SetText("NameText", g_state.name + "_");
-    SetText("RightHeader", "This spell");
+    SetText("RightHeader", GmstText("sRuntimeThisSpell", "This spell"));
     PushList();
     PushSpell();
     SetText("Cost", CostLine());
     SetText("Message", g_state.message);
-    const std::string captions[kButtons] = {g_state.showMade ? "Known effects" : "Your spells",
-                                            g_state.showMade ? "Delete spell" : "Remove effect",
+    const std::string captions[kButtons] = {g_state.showMade ? KnownEffectsTitle() : YourSpellsTitle(),
+                                            g_state.showMade ? GmstText("sRuntimeDeleteSpell", "Delete spell")
+                                                             : GmstText("sRuntimeRemoveEffect", "Remove effect"),
                                             GmstText("sCreate", "Create"), GmstText("sCancel", "Cancel")};
     for (int b = 0; b < kButtons; ++b) {
         const std::string caption = std::string(kSpots[b].field) + "Caption";
@@ -297,7 +307,8 @@ void AddEffect(const Row& row) {
     part.numbers = {10.0f, 10, 0};
     part.range = NextRange(row.stats[0], 0, OtherRange(nullptr));
     if (part.range < 0) {
-        g_state.message = row.label + " cannot be cast together with these effects.";
+        g_state.message = Filled(GmstText("sRuntimeNotTogether", "%s cannot be cast together with these effects."),
+                                 {row.label});
         return;
     }
     SetBar(&part, 2, part.numbers.area);
@@ -350,7 +361,7 @@ void Create() {
             if (!refusal.empty()) return Push();
             Menu().Close();
         });
-        if (refusal.empty()) mw::gamecalls::Notify(name + " added.");
+        if (refusal.empty()) mw::gamecalls::Notify(Filled(GmstText("sRuntimeSpellAdded", "%s added."), {name}));
     });
 }
 

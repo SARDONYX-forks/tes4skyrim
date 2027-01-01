@@ -95,7 +95,6 @@ constexpr const char* kFieldModalTitle = "_root.PersuadeTitle";
 constexpr const char* kFieldModalRow = "_root.PersuadeRow";
 constexpr const char* kFieldModalGold = "_root.PersuadeGold";
 constexpr const char* kFieldModalCancel = "_root.PersuadeCancel";
-constexpr const char* kGoodbye = "Goodbye";
 constexpr const char* kPersuasion = "Persuasion";
 
 constexpr int kFontEm = 20480;

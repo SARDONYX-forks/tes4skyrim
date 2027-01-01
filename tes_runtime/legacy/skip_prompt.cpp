@@ -10,6 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <string>
+#include <utility>
 #include <vector>
 
 // GDI+'s headers call min and max unqualified, and the build defines NOMINMAX.
@@ -23,6 +25,7 @@ using std::min;
 #include "d3d_draw.h"
 #include "ids.h"
 #include "log.h"
+#include "script_tables.h"
 
 namespace tesruntime {
 
@@ -32,8 +35,6 @@ namespace {
 constexpr float kScreenHeight = 1080, kTextSize = 26, kCapHeight = 42, kCapPad = 13, kCapRound = 8, kCapLine = 2.5f;
 constexpr float kGap = 11, kShade = 18, kFromEdge = 40;
 constexpr const wchar_t* kFont = L"Segoe UI";
-constexpr const wchar_t* kBefore = L"Hold";
-constexpr const wchar_t* kAfter = L"to skip";
 
 // The picture's red is the ink (text and the cap's outline), its green the cap's body, its blue the shade.
 constexpr const char* kShader =
@@ -85,6 +86,18 @@ void AddRound(Gdiplus::GraphicsPath* path, float x, float y, float w, float h, f
     path->CloseFigure();
 }
 
+// The words before and after the key's name.
+std::pair<std::wstring, std::wstring> Words() {
+    const std::string text = mw::GmstText("sRuntimeHoldToSkip", "Hold %s to skip");
+    const std::size_t at = std::min(text.find("%s"), text.size());
+    const auto trimmed = [](std::string part) {
+        part.erase(0, part.find_first_not_of(' '));
+        part.erase(part.find_last_not_of(' ') + 1);
+        return Wide(part);
+    };
+    return {trimmed(text.substr(0, at)), trimmed(text.substr(std::min(at + 2, text.size())))};
+}
+
 float TextWidth(const wchar_t* text, const Gdiplus::Font& font) {
     Gdiplus::Bitmap one(1, 1, PixelFormat32bppARGB);
     Gdiplus::Graphics on(&one);
@@ -116,7 +129,9 @@ void Layer(int w, int h, int channel, std::vector<std::uint8_t>* pixels, Paint p
 
 std::vector<std::uint8_t> Paint(const std::wstring& key, float unit, Art* art) {
     const Gdiplus::Font font(kFont, kTextSize * unit, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-    const float before = TextWidth(kBefore, font), name = TextWidth(key.c_str(), font), after = TextWidth(kAfter, font);
+    const auto [left, right] = Words();
+    const float before = TextWidth(left.c_str(), font), name = TextWidth(key.c_str(), font);
+    const float after = TextWidth(right.c_str(), font);
     const float edge = kShade * unit, high = kCapHeight * unit, gap = kGap * unit;
     art->capLeft = std::floor(edge + before + gap);
     art->capRight = art->capLeft + std::ceil(std::max(name + 2 * kCapPad * unit, high));
@@ -127,15 +142,16 @@ std::vector<std::uint8_t> Paint(const std::wstring& key, float unit, Art* art) {
     const Gdiplus::SolidBrush white(Gdiplus::Color(255, 255, 255));
     Gdiplus::GraphicsPath body;
     AddRound(&body, art->capLeft, edge, art->capRight - art->capLeft, high, kCapRound * unit);
+    const std::wstring &lead = left, &tail = right;
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(w) * h * 4);
     Layer(w, h, 0, &pixels, [&](Gdiplus::Graphics& on) {
         const float y = (h - font.GetHeight(&on)) / 2;
         const auto write = [&](const wchar_t* text, float x) {
             on.DrawString(text, -1, &font, Gdiplus::PointF(x, y), Gdiplus::StringFormat::GenericTypographic(), &white);
         };
-        write(kBefore, edge);
+        write(lead.c_str(), edge);
         write(key.c_str(), art->capLeft + (art->capRight - art->capLeft - name) / 2);
-        write(kAfter, art->capRight + gap);
+        write(tail.c_str(), art->capRight + gap);
         const Gdiplus::Pen line(Gdiplus::Color(255, 255, 255), kCapLine * unit);
         on.DrawPath(&line, &body);
     });

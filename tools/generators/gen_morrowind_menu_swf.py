@@ -721,7 +721,6 @@ def _path_lines() -> list:
     })
     out = [f'constexpr const char* k{key} = "_root.{value}";'
            for key, value in names.items()]
-    out.append(f'constexpr const char* kGoodbye = "{GOODBYE}";')
     out.append(f'constexpr const char* kPersuasion = "{PERSUASION}";')
     return out
 

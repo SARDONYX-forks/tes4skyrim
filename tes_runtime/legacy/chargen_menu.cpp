@@ -234,7 +234,7 @@ void PushCustom(bool custom) {
 
 void PushClass() {
     std::vector<std::string> names;
-    for (const ClassRow& row : Classes()) names.push_back(row.name);
+    for (const ClassRow& row : Classes()) names.push_back(RowTitle("Class", row.name));
     names.push_back(CustomName());
     g_classes.count = static_cast<int>(names.size());
     g_classes.Push(ClassMenu(), names);
@@ -339,7 +339,7 @@ void PushSpellLines(const SignRow* row) {
 
 void PushSign() {
     std::vector<std::string> names;
-    for (const SignRow& row : Signs()) names.push_back(row.name);
+    for (const SignRow& row : Signs()) names.push_back(RowTitle("Sign", row.name));
     g_signs.count = static_cast<int>(names.size());
     g_signs.Push(SignMenu(), names);
     const SignRow* row = g_signs.chosen >= 0 ? &Signs()[static_cast<std::size_t>(g_signs.chosen)]
@@ -846,7 +846,7 @@ void AskResult() {
     Log("chargen: the quiz points to %s (%d combat, %d magic, %d stealth)", g_quizClass.c_str(),
         g_quizScores[0], g_quizScores[1], g_quizScores[2]);
     Ask(Choice::kResult,
-        GmstText("sMessageQuestionAnswer1", "Your personality and past reflect a:") + "\n\n" + g_quizClass,
+        GmstText("sMessageQuestionAnswer1", "Your personality and past reflect a:") + "\n\n" + RowTitle("Class", g_quizClass),
         {GmstText("sMessageQuestionAnswer2", "Accept this Class"),
          GmstText("sMessageQuestionAnswer3", "Choose Another Class")});
 }

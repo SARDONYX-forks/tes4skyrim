@@ -70,7 +70,7 @@ std::string PageText(const PageStatRow& row) {
 std::string SignText() {
     const std::string chosen = ChosenBirthsign();
     const SignRow* row = chosen.empty() ? nullptr : FindSignRow(chosen);
-    return row ? row->name : TitleCase(chosen);
+    return row ? RowTitle("Sign", row->name) : TitleCase(chosen);
 }
 
 // One row per form: a dependent (Translation.esp) lists the master's globals
@@ -98,10 +98,10 @@ std::vector<StatisticRow> GameRows(std::set<std::string>& shown, const StatsTabl
         }
     }
     if (FirstSight(shown, table.fame)) {
-        game.push_back({StatLabel(kFameSetting, "Fame", table.layer), GlobalText(table.fame), false, "", true});
+        game.push_back({StatLabel(kFameSetting, GmstText("sRuntimeFame", "Fame"), table.layer), GlobalText(table.fame), false, "", true});
     }
     if (FirstSight(shown, table.infamy)) {
-        game.push_back({StatLabel(kInfamySetting, "Infamy", table.layer), GlobalText(table.infamy), false, "", true});
+        game.push_back({StatLabel(kInfamySetting, GmstText("sRuntimeInfamy", "Infamy"), table.layer), GlobalText(table.infamy), false, "", true});
     }
     for (const MiscStatRow& stat : table.misc) {
         if (!FirstSight(shown, stat.global)) continue;
@@ -139,7 +139,7 @@ std::string LoadedMorrowindGame() {
 std::string ChosenClassText() {
     const std::string chosen = ChosenClass();
     const ClassRow* row = chosen.empty() ? nullptr : FindClassRow(chosen);
-    return row ? row->name : TitleCase(chosen);
+    return row ? RowTitle("Class", row->name) : TitleCase(chosen);
 }
 
 std::vector<StatisticGame> StatisticGames() {
@@ -182,7 +182,7 @@ std::vector<StatisticRow> IdentityRows() {
 std::vector<StatisticRow> KarmaRows() {
     if (!KarmaActive()) return {};
     const std::string name = KarmaText("name");
-    return {{name.empty() ? "Karma" : name, Number(KarmaValue())}};
+    return {{name.empty() ? GmstText("sRuntimeKarma", "Karma") : name, Number(KarmaValue())}};
 }
 
 std::vector<FactionStanding> PlayerFactions() {

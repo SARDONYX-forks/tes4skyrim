@@ -5040,6 +5040,24 @@ times (0.5 + attribute / 100), so 50 plays like vanilla.
   `buffs|player`. A pool's raw base (base less what is held) is what picks
   are counted from, so the buff's own points are never a pick.
 
+### <a id="runtime-own-texts"></a>The runtime shows no fixed English
+
+**Code:** `script_tables.cpp` (`GmstText`, `Filled`), `tools/generators/gen_runtime_texts.py`
+
+A game's own words are read from its settings in `GMST.txt`, so a translated game keeps its language. Some words were
+fixed in the DLL all the same: the conversation said "Goodbye" although `sGoodbye` was in the table, and the words no
+game has (the character sheet's tabs, the spell maker, repair, limbs, the rope's hints) were literals.
+
+Every word shown is now a setting with its English beside it: `GmstText("sGoodbye", "Goodbye")`. A word that no game
+has gets a setting of our own, `sRuntime...`. A `GMST.txt` that has the line `sRuntimeThisSpell=s,...` replaces it; no
+game's table does, so without a translation the English stays. `tes_runtime/runtime_texts.json` lists them for the
+translations (written by `gen_runtime_texts.py`), and `tests/test_runtime_texts.py` fails on a sentence that is shown
+without a setting. A text with values in it has `%s` for each, in the order of the English.
+
+The name of a class or birthsign is also its identity (the save, the quiz and its picture go by it), so
+it stays as it is in the table, and the screen shows `sRuntimeClass<Name>` or `sRuntimeSign<Name>` when there is one
+(`RowTitle`; spaces left out).
+
 ### <a id="attribute-tooltips"></a>Attribute tooltips (2026-10-02, unconfirmed in game)
 
 **Code:** `plugin/stat_tip.cpp`; `gen_morrowind_stats_swf.tip_tags`. OpenMW's `AttributeToolTip`

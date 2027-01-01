@@ -21,6 +21,7 @@
 #include "main_thread.h"
 #include "peers.h"
 #include "perk_powers.h"
+#include "script_tables.h"
 #include "settings.h"
 
 namespace tesruntime::limbs {
@@ -84,8 +85,10 @@ constexpr float kNoLimbShare = 0.1f;
 constexpr std::size_t kOffNpcFlags = 0x38;
 constexpr std::uint32_t kEssential = 0x2;
 
-constexpr const char* kNames[kLimbs] = {"Head",     "Torso",     "Left arm", "Right arm",
-                                        "Left leg", "Right leg", "Combat inhibitor"};
+constexpr const char* kNames[kLimbs][2] = {
+    {"sRuntimeLimbHead", "Head"},         {"sRuntimeLimbTorso", "Torso"},      {"sRuntimeLimbLeftArm", "Left arm"},
+    {"sRuntimeLimbRightArm", "Right arm"}, {"sRuntimeLimbLeftLeg", "Left leg"}, {"sRuntimeLimbRightLeg", "Right leg"},
+    {"sRuntimeLimbBrain", "Combat inhibitor"}};
 
 using SpellFn = bool (*)(void* vm, std::uint32_t stack, void* actor, void* spell);
 using AddSpellFn = bool (*)(void* vm, std::uint32_t stack, void* actor, void* spell, bool verbose);
@@ -215,7 +218,8 @@ void OnCrippled(void* actor, int limb) {
         std::lock_guard<std::mutex> held(g_lock);
         byPlayer = g_byPlayer.erase({FormIdOf(actor), limb}) != 0;
     }
-    const std::string what = std::string(kNames[limb - kHead]) + " crippled";
+    const std::string what = mw::Filled(mw::GmstText("sRuntimeLimbCrippled", "%s crippled"),
+                                        {mw::GmstText(kNames[limb - kHead][0], kNames[limb - kHead][1])});
     Log("limbs: %08X: %s%s", FormIdOf(actor), what.c_str(), byPlayer ? " by the player" : "");
     if (actor == PlayerRef()) {
         if (g_notices) Notify(what);
@@ -473,7 +477,7 @@ float ArmSpread(void* actor, bool twoHanded) {
     return left && right ? (twoHanded ? kArms2H : kArms1H) : one;
 }
 
-const char* Name(int limb) { return IsLimb(limb) ? kNames[limb - kHead] : ""; }
+const char* Name(int limb) { return IsLimb(limb) ? kNames[limb - kHead][1] : ""; }
 
 float HealthLost(void* actor) {
     void* owner = OwnerOf(actor);

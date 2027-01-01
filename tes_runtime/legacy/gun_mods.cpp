@@ -11,6 +11,7 @@
 #include "ids.h"
 #include "inventory_use.h"
 #include "log.h"
+#include "script_tables.h"
 
 namespace tesruntime {
 
@@ -83,7 +84,7 @@ struct FitTask : TaskDelegate {
         Carried gun;
         const Swap* swap = player ? Choose(player, kit, &gun) : nullptr;
         if (!swap) {
-            Notify("You carry no weapon this fits.");
+            Notify(mw::GmstText("sRuntimeNoGunForMod", "You carry no weapon this fits."));
             return;
         }
         FitKit(player, *swap, gun);

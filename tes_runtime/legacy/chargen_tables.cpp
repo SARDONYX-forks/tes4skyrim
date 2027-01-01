@@ -6,6 +6,7 @@
 
 #include "paths.h"
 #include "scope.h"
+#include "script_tables.h"
 #include "store.h"
 
 namespace tesruntime::mw {
@@ -257,6 +258,14 @@ int IndexOfName(const std::vector<std::string>& names, const std::string& name) 
         if (_stricmp(names[i].c_str(), name.c_str()) == 0) return static_cast<int>(i);
     }
     return -1;
+}
+
+std::string RowTitle(const std::string& kind, const std::string& name) {
+    std::string key = "sRuntime" + kind;
+    for (const char c : name) {
+        if (c != ' ') key += c;
+    }
+    return GmstText(key, name);
 }
 
 const ClassRow* FindClassRow(const std::string& name) {

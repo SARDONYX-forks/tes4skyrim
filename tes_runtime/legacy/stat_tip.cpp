@@ -117,18 +117,18 @@ std::string NextRankHtml(const FactionDef& def, int next) {
 // is Skyrim's Stamina.
 // See: docs/commentary/morrowind_runtime.md#attribute-tooltips
 constexpr const char* kDescription[][2] = {
-    {nullptr, "Affects how much you can carry."},
-    {nullptr, "Affects your maximum amount of Magicka."},
-    {nullptr, "Affects how quickly your Magicka returns."},
-    {nullptr, "Affects your maximum Stamina."},
-    {nullptr, "Affects how quickly your Stamina returns."},
-    {nullptr, "Affects your Health gain per level."},
+    {"sRuntimeTipCarryWeight", "Affects how much you can carry."},
+    {"sRuntimeTipMagicka", "Affects your maximum amount of Magicka."},
+    {"sRuntimeTipMagickaRate", "Affects how quickly your Magicka returns."},
+    {"sRuntimeTipStamina", "Affects your maximum Stamina."},
+    {"sRuntimeTipStaminaRate", "Affects how quickly your Stamina returns."},
+    {"sRuntimeTipHealth", "Affects your Health gain per level."},
     {"sPerDesc", "Affects your ability to deal with other characters and how much they like you."},
-    {nullptr, "Affects your chance of a critical hit, and every other action in a small way."}};
+    {"sRuntimeTipLuck", "Affects your chance of a critical hit, and every other action in a small way."}};
 
 std::string Description(int attribute) {
     const auto& row = kDescription[attribute];
-    return row[0] ? GmstText(row[0], row[1]) : row[1];
+    return GmstText(row[0], row[1]);
 }
 
 // ToolTips::position: 32 px below the pointer, shifted left by the pointer's

@@ -246,9 +246,7 @@ std::int32_t EntryValueHook(void* entry) {
 // ----------------------------------------------------------------- wear ----
 
 void Notify(const char* gmst, const char* fallback, const std::string& name) {
-    const std::string format = mw::GmstText(gmst, fallback);
-    const std::size_t at = format.find("%s");
-    mw::gamecalls::Notify(at == std::string::npos ? format : format.substr(0, at) + name + format.substr(at + 2));
+    mw::gamecalls::Notify(mw::Filled(mw::GmstText(gmst, fallback), {name}));
 }
 
 // Wears one item of `actor` by `points`. Only the player's can break:

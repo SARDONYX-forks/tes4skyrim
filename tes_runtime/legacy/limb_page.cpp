@@ -15,6 +15,7 @@
 #include "limbs.h"
 #include "main_thread.h"
 #include "menu_widgets.h"
+#include "script_tables.h"
 #include "sheet_layout.h"
 #include "sheet_page.h"
 
@@ -107,7 +108,7 @@ void DrawLimb(CustomMenu& menu, int limb, bool shown) {
     menu.SetNumber(Path("BarCover", limb, "._visible").c_str(), shown && left > 0 && gone > 0);
     menu.SetNumber(Path("BarCover", limb, "._x").c_str(), Placed().doll.x + bar[0] + bar[2] - 2 - gone);
     menu.SetNumber(Path("BarCover", limb, "._width").c_str(), gone);
-    menu.SetText(Path("Crippled", limb, ".text").c_str(), shown && left <= 0 ? "CRIPPLED" : "");
+    menu.SetText(Path("Crippled", limb, ".text").c_str(), shown && left <= 0 ? GmstText("sRuntimeCrippled", "CRIPPLED").c_str() : "");
 }
 
 // Whether the chosen medicine can go on `limb`: a whole limb is no target.

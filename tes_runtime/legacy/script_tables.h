@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -491,6 +492,9 @@ const GmstDef* FindGmst(const std::string& name);
 float GmstNumber(const std::string& name, float fallback);
 // A GMST's string, or `fallback` when absent.
 std::string GmstText(const std::string& name, const std::string& fallback);
+
+// `text` with its %s replaced by `values` in turn.
+std::string Filled(const std::string& text, std::initializer_list<std::string> values);
 std::size_t GmstCount();
 
 // A SKIL by TES3 skill index, 0..26, or null.

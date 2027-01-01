@@ -22,6 +22,7 @@ constexpr int kTes3Unarmored = 17;
 // use multiplier, use offset, improve multiplier, improve offset.
 struct Def {
     const char* key;
+    const char* gmst;
     const char* name;
     int tes3;
     float useMult, useOffset, improveMult, improveOffset;
@@ -35,12 +36,12 @@ constexpr float kDamageUse = 9.3f * 0.45f;
 constexpr float kHackUse = 3.0f;
 constexpr float kHealUse = 2.4f * 3.0f;
 constexpr Def kDefs[kCustomSkillCount] = {
-    {"guns", "Guns", -1, kDamageUse, 0.0f, 2.0f, 0.0f},
-    {"explosives", "Explosives", -1, kDamageUse, 0.0f, 2.0f, 0.0f},
-    {"science", "Science", -1, 45.0f * kHackUse, 10.0f * kHackUse, 0.25f, 300.0f},
-    {"unarmored", "Unarmored", kTes3Unarmored, 4.0f, 0.0f, 2.0f, 0.0f},
-    {"energyweapons", "Energy Weapons", -1, kDamageUse, 0.0f, 2.0f, 0.0f},
-    {"medicine", "Medicine", -1, kHealUse, 0.0f, 2.0f, 0.0f},
+    {"guns", "sRuntimeSkillGuns", "Guns", -1, kDamageUse, 0.0f, 2.0f, 0.0f},
+    {"explosives", "sRuntimeSkillExplosives", "Explosives", -1, kDamageUse, 0.0f, 2.0f, 0.0f},
+    {"science", "sRuntimeSkillScience", "Science", -1, 45.0f * kHackUse, 10.0f * kHackUse, 0.25f, 300.0f},
+    {"unarmored", "sSkillUnarmored", "Unarmored", kTes3Unarmored, 4.0f, 0.0f, 2.0f, 0.0f},
+    {"energyweapons", "sRuntimeSkillEnergyWeapons", "Energy Weapons", -1, kDamageUse, 0.0f, 2.0f, 0.0f},
+    {"medicine", "sRuntimeSkillMedicine", "Medicine", -1, kHealUse, 0.0f, 2.0f, 0.0f},
 };
 
 // Skyrim's base skill, where a new character's skills start.
@@ -105,9 +106,8 @@ const char* CustomSkillKey(CustomSkill skill) { return D(skill).key; }
 
 std::string CustomSkillName(CustomSkill skill) {
     const Def& def = D(skill);
-    if (def.tes3 >= 0) return GmstText("sSkillUnarmored", def.name);
-    const std::string own = SkillText(std::string("name.") + def.key);
-    return own.empty() ? def.name : own;
+    const std::string own = def.tes3 >= 0 ? "" : SkillText(std::string("name.") + def.key);
+    return own.empty() ? GmstText(def.gmst, def.name) : own;
 }
 
 int CustomSkillAttribute(CustomSkill skill) {

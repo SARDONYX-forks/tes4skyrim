@@ -1090,6 +1090,18 @@ std::string GmstText(const std::string& name, const std::string& fallback) {
     return def && def->type == 's' ? def->text : fallback;
 }
 
+std::string Filled(const std::string& text, std::initializer_list<std::string> values) {
+    std::string out = text;
+    std::size_t at = 0;
+    for (const std::string& value : values) {
+        at = out.find("%s", at);
+        if (at == std::string::npos) break;
+        out.replace(at, 2, value);
+        at += value.size();
+    }
+    return out;
+}
+
 std::size_t GmstCount() { return g_gmsts.size(); }
 
 const SkillDef* FindSkill(int index) {

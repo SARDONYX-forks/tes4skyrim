@@ -380,6 +380,9 @@ std::size_t BaseCount();
 // when the chain staged no such cell.
 const FormRef* FindCell(const std::string& cell);
 std::size_t CellCount();
+// The topic id that a save of an install with translated ids means by `name`, else `name`.
+// See: docs/commentary/morrowind_runtime.md#old-topic-names
+std::string TopicOfOldName(const std::string& name);
 // The TES3 name of the exterior at grid (x, y): the cell's own name, else its
 // region's. Null when the chain staged none there.
 const std::string* FindExteriorName(int x, int y);

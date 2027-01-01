@@ -3186,6 +3186,13 @@ completes the same ones. The old runtime remembered the shown objective in
 memory only, so after a load it completed nothing and two objectives stayed
 displayed.
 
+A page can also arrive BEHIND the journal's index: Meralyn Othan gives
+`TR_ShowPower` 50 ("Find Eno Romari") when asked about the cult, and 40 when
+asked about her brother afterwards. The index only rises, so such a page is
+completed at once and the current objective stays open. The old runtime showed
+40 and ticked 50, which nobody had done yet; `RepairObjectives` turns that pair
+round after a load.
+
 This ticks some errands nobody did: `A1_10_MehraMilo` 30 ("Find a copy of
 'Progress of Truth'") is ticked when her `watched by Ordinators` topic writes
 40. Completing is kept because no generic signal in the data says an objective

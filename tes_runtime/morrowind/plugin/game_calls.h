@@ -17,6 +17,11 @@ namespace tesruntime::mw {
 // leaves its hook null, which the opcodes treat as "log only".
 void InstallGameCalls();
 
+// After a load: shows the current objective of each journal again, where an
+// older runtime completed it for an earlier page that was read later.
+// See: docs/commentary/morrowind_runtime.md#objective-completion
+void RepairObjectives();
+
 // The placed reference the player is talking to, so a command with no
 // explicit target can act on the speaker. Null clears it.
 void SetSpeakerRef(const char* actorId, void* ref);

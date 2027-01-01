@@ -96,6 +96,8 @@ void OnMessage(SKSEMessagingInterface::Message* msg) {
         RevertState();
     } else if (msg->type == SKSEMessagingInterface::kMessage_DataLoaded) {
         OnDataLoaded();
+    } else if (msg->type == SKSEMessagingInterface::kMessage_PostLoadGame && msg->data) {
+        RepairObjectives();
     }
 }
 

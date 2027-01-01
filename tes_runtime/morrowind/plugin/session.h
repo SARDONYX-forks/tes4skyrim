@@ -82,4 +82,7 @@ const char* ChargenActor();
 // The authored page indices of a journal, every sidecar's, ascending.
 std::vector<int> JournalPages(const std::string& quest);
 
+// Whether the page of this index ends the quest.
+bool JournalFinishedAt(const std::string& quest, int index);
+
 }  // namespace tesruntime::mw

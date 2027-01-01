@@ -79,6 +79,15 @@ std::vector<int> JournalPages(const std::string& quest) {
     return pages;
 }
 
+bool JournalFinishedAt(const std::string& quest, int index) {
+    const auto found = Topics().find(Lower(quest));
+    if (found == Topics().end()) return false;
+    const auto& infos = found->second.infos;
+    return std::any_of(infos.begin(), infos.end(), [index](const Info& info) {
+        return info.journalIndex == index && info.questStatus == "Finished";
+    });
+}
+
 std::vector<TopicEntry> OfferedTopics(const ActorView& actor,
                                       const std::vector<std::string>& known) {
     std::vector<TopicEntry> out;

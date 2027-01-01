@@ -324,8 +324,19 @@ bool SetStage(void* form, int stage, bool justStarted) {
 // Displays the objective for a stage, completing every other page's
 // objective still on show. The states are read off the quest, so a loaded
 // save completes the same ones.
+//
+// A page behind `latest`, the journal's index, was only read late: its own
+// objective is the one that is over, and the current one stays.
 // See: docs/commentary/morrowind_runtime.md#objective-completion
-void ShowObjective(void* form, const std::string& quest, int stage) {
+void ShowObjective(void* form, const std::string& quest, int stage, int latest) {
+    if (stage < latest) {
+        const bool done = SetObjectiveState(form, stage, kObjectiveDisplayed) &&
+                          SetObjectiveState(form, stage, kObjectiveCompleted);
+        Log("game: objective %d for %s -> %s, the journal is at %d", stage,
+            quest.c_str(), done ? "COMPLETED" : "NOT completed (state did not take)",
+            latest);
+        return;
+    }
     for (int page : JournalPages(quest)) {
         void* objective = g_getObjective ? g_getObjective(
                               form, static_cast<std::uint32_t>(page)) : nullptr;
@@ -352,12 +363,12 @@ void ShowObjective(void* form, const std::string& quest, int stage) {
 // the stage the same way when it just started the quest.
 // See: docs/commentary/morrowind_runtime.md#objectives-must-be-displayed
 void StageOnceRunning(void* form, const std::string& quest, int stage,
-                      bool justStarted, int waited) {
+                      int latest, bool justStarted, int waited) {
     if (!g_isRunning || g_isRunning(PapyrusVm(), 0, form)) {
         const bool ok = SetStage(form, stage, justStarted);
         Log("game: SetStage %s %d -> %s", quest.c_str(), stage,
             ok ? "ok" : "no such stage");
-        if (ok) ShowObjective(form, quest, stage);
+        if (ok) ShowObjective(form, quest, stage, latest);
         return;
     }
     if (waited >= kStartWaitMs) {
@@ -365,10 +376,10 @@ void StageOnceRunning(void* form, const std::string& quest, int stage,
             quest.c_str(), stage);
         return;
     }
-    std::thread([form, quest, stage, justStarted, waited]() {
+    std::thread([form, quest, stage, latest, justStarted, waited]() {
         std::this_thread::sleep_for(std::chrono::milliseconds(kStartPollMs));
-        PostToMainThread([form, quest, stage, justStarted, waited]() {
-            StageOnceRunning(form, quest, stage, justStarted,
+        PostToMainThread([form, quest, stage, latest, justStarted, waited]() {
+            StageOnceRunning(form, quest, stage, latest, justStarted,
                              waited + kStartPollMs);
         });
     }).detach();
@@ -394,7 +405,9 @@ void SetQuestStage(const std::string& quest, int stage) {
     const std::string named = quest;
     const std::string plugin = ref->plugin;
     const std::uint32_t local = ref->formId & kLocalMask;
-    const bool posted = PostToMainThread([plugin, local, named, stage]() {
+    // Read now: a later page of the same conversation is a call of its own.
+    const int latest = State().JournalIndex(quest);
+    const bool posted = PostToMainThread([plugin, local, named, stage, latest]() {
         void* form = FormFromFile(plugin.c_str(), local);
         if (!form) {
             Log("game: journal '%s' did not resolve on the game thread",
@@ -405,12 +418,31 @@ void SetQuestStage(const std::string& quest, int stage) {
         const bool ok = StartQuest(form, &justStarted);
         Log("game: start %s -> %s (form %p, just started %d)", named.c_str(),
             ok ? "ok" : "refused", form, justStarted);
-        if (ok) StageOnceRunning(form, named, stage, justStarted, 0);
+        if (ok) StageOnceRunning(form, named, stage, latest, justStarted, 0);
     });
     if (!posted) {
         Log("game: no task interface -- journal '%s' stage %d DROPPED",
             quest.c_str(), stage);
     }
+}
+
+// A save made while a late page took the current objective's place: the
+// journal's own page is completed, and an earlier one is on show. Nothing else
+// leads to that pair, so the two change places once and are never found again.
+void RepairObjective(const std::string& quest, int latest) {
+    const FormRef* ref = FindQuest(quest);
+    void* form = ref ? FormFromFile(ref->plugin.c_str(), ref->formId & kLocalMask) : nullptr;
+    if (!form || (g_isRunning && !g_isRunning(PapyrusVm(), 0, form))) return;
+    const auto state = [form](int page) -> std::uint32_t {
+        void* objective = g_getObjective(form, static_cast<std::uint32_t>(page));
+        return objective ? *(static_cast<std::uint8_t*>(objective) + kOffObjectiveState) : 0;
+    };
+    if (state(latest) != kObjectiveCompleted) return;
+    const std::vector<int> pages = JournalPages(quest);
+    const bool late = std::any_of(pages.begin(), pages.end(), [&](int page) {
+        return page < latest && state(page) == kObjectiveDisplayed;
+    });
+    if (late) ShowObjective(form, quest, latest, latest);
 }
 
 void AddItem(const std::string& owner, const std::string& item, int count) {
@@ -1548,6 +1580,21 @@ void InstallGameCalls() {
     Log("game: %zu named cell(s) for PositionCell", CellCount());
     Log("game: %zu placed reference(s) resolvable by id", RefCount());
     Log("game: %zu journal quest(s) mapped to Skyrim quests", QuestCount());
+}
+
+void RepairObjectives() {
+    if (!g_getObjective || !g_setObjectiveState) return;
+    PostToMainThread([]() {
+        const LayerScope merged(kEveryLayer);
+        for (const auto& [quest, topic] : Topics()) {
+            if (topic.type != DialType::Journal) continue;
+            const int latest = State().JournalIndex(quest);
+            // A finished quest has no objective to go back to.
+            if (latest > 0 && !JournalFinishedAt(quest, latest)) {
+                RepairObjective(quest, latest);
+            }
+        }
+    });
 }
 
 void SetSpeakerRef(const char* actorId, void* ref) {

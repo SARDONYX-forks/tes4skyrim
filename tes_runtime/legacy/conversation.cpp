@@ -21,6 +21,7 @@
 #include "conversation_travel.h"
 #include "enchanting.h"
 #include "travel.h"
+#include "dialogue_host.h"
 #include "dialogue_state.h"
 #include "game_actor.h"
 #include "game_calls_internal.h"
@@ -151,6 +152,8 @@ bool g_scrollToEnd = false;
 bool g_captionDirty = false;
 bool g_open = false;
 bool g_inResultScript = false;
+// Another number for every reply, for a plugin that shows them (dialogue_host.h).
+std::uint32_t g_replyId = 0;
 
 // OpenMW: the list is dead while a choice is pending or goodbye was said;
 // the button only while a choice is pending.
@@ -201,36 +204,70 @@ double SpanWidth(const std::string& text, std::size_t begin, std::size_t end) {
     return width;
 }
 
-// The lines a word-wrapping field makes of `plain` in `width` pixels: a
-// break at the last space when a word would overflow, mid-word when one
+// Whether a line may break beside `c` with no space there: Japanese and
+// Chinese text (kana, ideographs, their punctuation, full-width forms).
+bool IsCjk(char32_t c) {
+    return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF) ||
+           (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0x20000 && c <= 0x3FFFF);
+}
+
+bool OneOf(char32_t c, const char32_t* set) {
+    for (; *set; ++set) {
+        if (*set == c) return true;
+    }
+    return false;
+}
+
+// Closing marks, small kana and sound marks never start a line.
+bool NeverStarts(char32_t c) {
+    return OneOf(c, U"\u200B\u2025\u2026\u2019\u201D\u3001\u3002\u3005\u3009\u300B"
+                    U"\u300D\u300F\u3011\u3015\u3041\u3043\u3045\u3047\u3049\u3063"
+                    U"\u3083\u3085\u3087\u308E\u30A1\u30A3\u30A5\u30A7\u30A9\u30C3"
+                    U"\u30E3\u30E5\u30E7\u30EE\u30FB\u30FC\uFF01\uFF09\uFF0C\uFF0E"
+                    U"\uFF1A\uFF1B\uFF1F\uFF3D\uFF5D!),.:;?]}");
+}
+
+// Opening brackets never end one.
+bool NeverEnds(char32_t c) {
+    return OneOf(c, U"\u2018\u201C\u3008\u300A\u300C\u300E\u3010\u3014\uFF08\uFF3B\uFF5B([{");
+}
+
+// The lines `plain` is shown in, `width` pixels wide: a break after a space or
+// beside a CJK character when the next word would overflow, mid-word when one
 // word alone does, and always at a newline. A space itself may overflow.
+// Pane::Html writes these breaks into the field, as its own wrap keeps other
+// rules for CJK text and every link after such a break would be off.
 // Lines are byte ranges that always start on a whole UTF-8 character.
 std::vector<Line> WrapLines(const std::string& plain, double width) {
     std::vector<Line> lines;
     std::size_t begin = 0;
-    std::size_t lastSpace = std::string::npos;
+    std::size_t lastBreak = 0;  // where the next line may start; `begin`: nowhere yet
+    char32_t before = 0;
     double x = 0;
     for (std::size_t i = 0; i < plain.size();) {
         const std::size_t start = i;
         const char32_t c = NextChar(plain, i);
         if (c == U'\n') {
             lines.push_back({begin, i});
-            begin = i;
-            lastSpace = std::string::npos;
+            begin = lastBreak = i;
+            before = 0;
             x = 0;
             continue;
         }
+        if (start > begin && c != U' ' &&
+            (before == U' ' || ((IsCjk(before) || IsCjk(c)) &&
+                                !NeverStarts(c) && !NeverEnds(before)))) {
+            lastBreak = start;
+        }
         const double w = CharWidth(c);
         if (c != U' ' && x + w > width && start > begin) {
-            const std::size_t at = (lastSpace != std::string::npos &&
-                                    lastSpace >= begin) ? lastSpace + 1 : start;
+            const std::size_t at = lastBreak > begin ? lastBreak : start;
             lines.push_back({begin, at});
-            begin = at;
-            lastSpace = std::string::npos;
+            begin = lastBreak = at;
             x = SpanWidth(plain, begin, start);
         }
         x += w;
-        if (c == U' ') lastSpace = start;
+        before = c;
     }
     lines.push_back({begin, plain.size()});
     return lines;
@@ -260,24 +297,19 @@ std::size_t CharAt(double x, double y) {
 
 // ------------------------------------------------------------------ the pane
 
-// The HTML the pane shows, and the plain text the movie counts characters
-// in. A newline becomes <br>, which the field counts as ONE character, so
-// the two stay index-aligned.
+// The plain text the pane shows and the colour of its parts.
 struct Pane {
-    std::string html;
+    struct Run {
+        std::size_t end;  // it starts where the one before it ends
+        long rgb;         // -1: the field's own colour
+    };
     std::string plain;
+    std::vector<Run> runs;
 
-    void Text(const std::string& text) {
-        html += HtmlText(text);
-        for (char c : text) {
-            if (c != '\r') plain += c;
-        }
-    }
+    void Text(const std::string& text) { Add(text, -1); }
 
     void Colored(const std::string& text, unsigned rgb) {
-        html += "<font color=\"" + HexColor(rgb) + "\">";
-        Text(text);
-        html += "</font>";
+        Add(text, static_cast<long>(rgb));
     }
 
     // Text that can be clicked: drawn in `rgb`, or `over` while hovered, and
@@ -289,6 +321,35 @@ struct Pane {
         Colored(text, lit ? over : rgb);
         hot.end = plain.size();
         g_paneHots.push_back(hot);
+    }
+
+    // The field's text, broken where `lines` break.
+    std::string Html(const std::vector<Line>& lines) const {
+        std::string html;
+        std::size_t at = 0;
+        std::size_t line = 0;
+        for (const Run& run : runs) {
+            std::string text;
+            while (at < run.end) {
+                const std::size_t end = std::min(run.end, lines[line].end);
+                text.append(plain, at, end - at);
+                at = end;
+                if (at < lines[line].end) break;
+                ++line;
+                if (line < lines.size() && plain[at - 1] != '\n') text += '\n';
+            }
+            html += run.rgb < 0 ? HtmlText(text)
+                                : HtmlColored(text, static_cast<unsigned>(run.rgb));
+        }
+        return html;
+    }
+
+private:
+    void Add(const std::string& text, long rgb) {
+        for (char c : text) {
+            if (c != '\r') plain += c;
+        }
+        runs.push_back({plain.size(), rgb});
     }
 };
 
@@ -355,7 +416,7 @@ void PushHistory(bool keepScroll) {
     g_paneLines = WrapLines(pane.plain,
                             kHistory.w - 2.0 * layout::kTextGutter);
     SetMenuText(Path(layout::kFieldHistory, ".htmlText").c_str(),
-                pane.html.c_str());
+                pane.Html(g_paneLines).c_str());
     if (had) {
         SetMenuNumber(scrollPath.c_str(), scroll);
     } else {
@@ -560,6 +621,7 @@ void PushDisposition() {
 }
 
 void PushAll() {
+    MarkDialogueChanged();
     SetMenuText(Path(layout::kFieldName, ".text").c_str(),
                 g_speakerName.c_str());
     g_captionDirty = true;
@@ -582,6 +644,7 @@ void Deliver(const std::string& title, const Reply& reply) {
     entry.title = title;
     entry.text = Interpreter::fixDefinesDialog(reply.text, context);
     g_history.push_back(entry);
+    ++g_replyId;
     g_lastTopic = reply.topic;
 
     SetRunningTopic(reply.topic);
@@ -910,6 +973,154 @@ void OnClosed() {
     g_drag.End();
 }
 
+// ----------------------------------------------- shown by another plugin
+
+// Items of a JSON array or object, separated by commas.
+class JsonList {
+public:
+    JsonList(std::string* out, char open, char close) : mOut(out), mClose(close) { *mOut += open; }
+    ~JsonList() { *mOut += mClose; }
+    std::string& Next() {
+        if (mAny) *mOut += ',';
+        mAny = true;
+        return *mOut;
+    }
+
+private:
+    std::string* mOut;
+    char mClose;
+    bool mAny = false;
+};
+
+// The reply as text and links, as AppendEntry shows it.
+void WriteReply(const std::string& text, std::string* out) {
+    JsonList spans(out, '[', ']');
+    const auto add = [&](const std::string& part, const std::string* topic) {
+        if (part.empty()) return;
+        std::string& to = spans.Next();
+        to += "{\"text\":" + JsonText(part);
+        if (topic) to += ",\"topic\":" + JsonText(*topic);
+        to += '}';
+    };
+    auto pos = text.begin();
+    for (const auto& token : g_keywordSearch.parseHyperText(text, Translations())) {
+        add(std::string(pos, token.mBeg), nullptr);
+        pos = token.mEnd;
+        const auto link = g_topicLinks.find(token.mTopicId);
+        add(std::string(token.getDisplayName()), link == g_topicLinks.end() ? nullptr : &link->second);
+    }
+    add(std::string(pos, text.end()), nullptr);
+}
+
+void WriteRows(std::string* out) {
+    *out += "\"services\":";
+    {
+        JsonList services(out, '[', ']');
+        for (const Item& item : g_items) {
+            if (item.kind == Kind::Topic || item.kind == Kind::Separator) continue;
+            services.Next() += "{\"id\":\"" + std::to_string(static_cast<int>(item.kind)) +
+                               "\",\"name\":" + JsonText(item.text) + "}";
+        }
+    }
+    *out += ",\"topics\":";
+    JsonList topics(out, '[', ']');
+    for (const Item& item : g_items) {
+        if (item.kind == Kind::Topic) topics.Next() += JsonText(item.text);
+    }
+}
+
+void WriteList(const HostedList& list, std::string* out) {
+    *out += "{\"title\":" + JsonText(list.title) + ",\"gold\":" + std::to_string(list.gold) + ",\"rows\":";
+    {
+        JsonList rows(out, '[', ']');
+        for (const ModalRow& row : list.rows) {
+            rows.Next() += "{\"text\":" + JsonText(row.text) + ",\"enabled\":" +
+                           (row.enabled ? "true" : "false") + "}";
+        }
+    }
+    *out += '}';
+}
+
+// Everything the window says now.
+std::string ConversationJson() {
+    // The notices after the last reply belong to it.
+    std::size_t reply = g_history.size();
+    while (reply > 0 && g_history[reply - 1].notice) --reply;
+    std::string out = "{\"speaker_id\":" + JsonText(g_speaker) + ",\"speaker\":" + JsonText(g_speakerName);
+    if (g_actor && g_actor->IsNpc()) {
+        out += ",\"disposition\":" + std::to_string(std::clamp(g_actor->Disposition(), 0, 100));
+    }
+    out += ",\"reply_id\":" + std::to_string(g_replyId) + ",\"reply\":";
+    WriteReply(reply ? g_history[reply - 1].text : std::string(), &out);
+    out += ",\"notices\":";
+    {
+        JsonList notices(&out, '[', ']');
+        for (std::size_t i = reply; i < g_history.size(); ++i) notices.Next() += JsonText(g_history[i].text);
+    }
+    out += ',';
+    WriteRows(&out);
+    out += ",\"choices\":";
+    {
+        JsonList choices(&out, '[', ']');
+        for (const ChoiceLine& choice : State().choices) {
+            choices.Next() += "{\"index\":" + std::to_string(choice.index) + ",\"text\":" +
+                              JsonText(choice.text) + "}";
+        }
+    }
+    out += std::string(",\"ended\":") + (State().goodbye ? "true" : "false") + ",\"log\":";
+    {
+        JsonList log(&out, '[', ']');
+        for (const Entry& entry : g_history) {
+            log.Next() += "{\"title\":" + JsonText(entry.title) + ",\"text\":" + JsonText(entry.text) + "}";
+        }
+    }
+    if (const HostedList* list = HostedListModal()) {
+        out += ",\"list\":";
+        WriteList(*list, &out);
+    }
+    return out + '}';
+}
+
+void RunCommand(const DialogueCommand& command) {
+    if (ListModalOpen() && command.kind != DialogueCommandKind::Pick &&
+        command.kind != DialogueCommandKind::Leave) {
+        return;
+    }
+    switch (command.kind) {
+        case DialogueCommandKind::Ask: SelectTopic(command.text); break;
+        case DialogueCommandKind::Service:
+            for (std::size_t i = 0; i < g_items.size() && !ListLocked(); ++i) {
+                const Kind kind = g_items[i].kind;
+                if (kind == Kind::Topic || kind == Kind::Separator ||
+                    std::to_string(static_cast<int>(kind)) != command.text) {
+                    continue;
+                }
+                SelectItem(static_cast<int>(i));
+                break;
+            }
+            break;
+        case DialogueCommandKind::Choose: {
+            const auto& choices = State().choices;
+            if (std::any_of(choices.begin(), choices.end(),
+                            [&](const ChoiceLine& choice) { return choice.index == command.number; })) {
+                AnswerChoice(command.number);
+            }
+            break;
+        }
+        case DialogueCommandKind::Pick: ListModalChoose(command.number); break;
+        case DialogueCommandKind::Leave: OnCancel(); break;
+    }
+}
+
+// What the player chose there, and then what that changed.
+void TickHost() {
+    for (const DialogueCommand& command : TakeDialogueCommands()) {
+        RunCommand(command);
+        MarkDialogueChanged();
+    }
+    if (TakeDialogueChanged()) ShowDialogue(ConversationJson());
+}
+
 // After the movie advanced its text is laid out, so the measurements that
 // depend on it -- the history's end, the caption's width -- can be read.
 void OnTick() {
@@ -958,9 +1169,11 @@ void InstallConversation() {
     input.closed = []() {
         const LayerScope scope(g_layer);
         OnClosed();
+        DialogueHostClosed();
     };
     input.tick = []() {
         const LayerScope scope(g_layer);
+        TickHost();
         OnTick();
     };
     SetMenuInput(input);

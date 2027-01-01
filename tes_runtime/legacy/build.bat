@@ -113,7 +113,7 @@ REM only by `build.bat test`.
 echo [build] compiling the Morrowind part...
 cl %MWFLAGS% %MWINCLUDES% /I"%MWP%" /I"%RT%\legacy" ^
    morrowind_part.cpp ..\morrowind\plugin\store.cpp ..\morrowind\plugin\scope.cpp ^
-   ..\morrowind\plugin\menu.cpp menu_widgets.cpp ..\morrowind\plugin\attribute_buffs.cpp ^
+   ..\morrowind\plugin\menu.cpp menu_widgets.cpp dialogue_host.cpp ..\morrowind\plugin\attribute_buffs.cpp ^
    karma.cpp stat_tip.cpp stats_sheet.cpp ^
    stat_rows.cpp journal_stats.cpp perks_button.cpp hero_menu.cpp ..\morrowind\plugin\perks_skills.cpp levelup_menu.cpp ^
    chargen_tables.cpp ..\morrowind\plugin\topic_events.cpp ..\morrowind\plugin\skyrim_persuasion.cpp ^

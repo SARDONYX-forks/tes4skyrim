@@ -4,6 +4,8 @@
 #include <cstring>
 #include <utility>
 
+#include "conversation.h"
+#include "dialogue_host.h"
 #include "menu.h"
 #include "menu_layout.h"
 #include "menu_widgets.h"
@@ -23,6 +25,8 @@ constexpr Rect kCancel{layout::kModalCancelX, layout::kModalCancelY,
 constexpr std::uint8_t kModalDepth = 11;
 
 bool g_open = false;
+bool g_hosted = false;
+HostedList g_hostedList;
 int g_hoverRow = -1;
 bool g_hoverCancel = false;
 int g_gold = 0;
@@ -134,7 +138,8 @@ bool InstallListModal() {
 
 void OpenListModal(std::string title, std::vector<ModalRow> rows,
                    ModalChosen onChosen) {
-    if (rows.size() > static_cast<std::size_t>(layout::kModalRows)) {
+    g_hosted = ConversationOpen() && DialogueHosted();
+    if (!g_hosted && rows.size() > static_cast<std::size_t>(layout::kModalRows)) {
         rows.resize(layout::kModalRows);
     }
     g_open = true;
@@ -144,16 +149,27 @@ void OpenListModal(std::string title, std::vector<ModalRow> rows,
     g_gold = PlayerGold();
     g_hoverRow = -1;
     g_hoverCancel = false;
+    if (g_hosted) {
+        g_hostedList = {g_title, g_gold, g_rows};
+        MarkDialogueChanged();
+        return;
+    }
     ModalMenu().Open();
 }
 
 void CloseListModal() {
     if (!g_open) return;
     g_open = false;
+    if (std::exchange(g_hosted, false)) {
+        MarkDialogueChanged();
+        return;
+    }
     ModalMenu().Close();
 }
 
 bool ListModalOpen() { return g_open; }
+
+const HostedList* HostedListModal() { return g_open && g_hosted ? &g_hostedList : nullptr; }
 
 bool ListModalChoose(int row) {
     if (!g_open || !RowEnabled(row)) return false;

@@ -32,6 +32,16 @@ void OpenListModal(std::string title, std::vector<ModalRow> rows,
 void CloseListModal();
 bool ListModalOpen();
 
+// The title, the player's gold and the rows, while the list is open and another
+// plugin shows the conversation (dialogue_host.h); null otherwise. That list
+// has every row, and no menu of its own.
+struct HostedList {
+    std::string title;
+    int gold = 0;
+    std::vector<ModalRow> rows;
+};
+const HostedList* HostedListModal();
+
 // Clicks row `row` (0-based) as the player would; false when the modal is
 // closed or the row is missing or disabled.
 bool ListModalChoose(int row);

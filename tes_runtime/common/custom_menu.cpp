@@ -298,6 +298,7 @@ void __fastcall Menu_NextFrame(EngineMenu* menu, float seconds, std::uint32_t) {
 // behalf.
 void __fastcall Menu_Render(EngineMenu* menu) {
     if (!menu || !menu->view) return;
+    if (menu->owner && menu->owner->Hidden()) return;
     if (menu->owner) menu->owner->OnDraw();
     VCall<RenderFn>(menu->view, ids::kMovieViewRenderSlot)(menu->view);
 }
@@ -414,7 +415,10 @@ bool CustomMenu::Install() {
 // The creator MenuManager calls to CONSTRUCT the menu, which after the first
 // open it skips entirely. It never notifies: kMessage_Open does that.
 void* CustomMenu::Create() {
-    if (mKept) return mKept;
+    if (mKept) {
+        if (!mOpen) Arm(mKept);
+        return mKept;
+    }
     if (!g_loadMovie || !g_gfxLoader || !*g_gfxLoader || !g_allocator ||
         !*g_allocator) {
         Log("menu: creator for '%s' called but the loader is unresolved",
@@ -431,10 +435,24 @@ void* CustomMenu::Create() {
     menu->owner = this;
     InstallScaleformLog(*g_gfxLoader);
     const bool ok = LoadView(menu);
-    ArmMenu(menu, mOverlay, mDepth);
+    Arm(menu);
     mLive = menu;
     mKept = ok ? menu : nullptr;
     return menu;
+}
+
+// Never while it is open: the engine counts the pausing menus by these flags,
+// once when it opens one and once when it closes it.
+void CustomMenu::Arm(EngineMenu* menu) {
+    ArmMenu(menu, mOverlay, mDepth);
+    if (mHidden) menu->flags &= ~(kFlagUsesCursor | kFlagUpdateUsesCursor);
+    if (!mPauses) menu->flags &= ~kFlagPausesGame;
+    mArmedKeeping = mHidden && mKeepsControls;
+    if (mArmedKeeping) {
+        menu->flags &= ~(kFlagPausesGame | kFlagModal);
+        menu->context = kNoInputContext;
+    }
+    mArmedPausing = (menu->flags & kFlagPausesGame) != 0;
 }
 
 // Gives the menu the movie it should show now: one loaded before, or a new
@@ -477,7 +495,7 @@ void CustomMenu::OnOpen(EngineMenu* menu) {
     mOpen = true;
     mLive = menu;
     mKept = menu;
-    ArmMenu(menu, mOverlay, mDepth);
+    Arm(menu);
     Log("menu: '%s' open, menu=%p view=%p flags=%08x", mName, menu, menu->view,
         menu->flags);
     for (const auto& field : mPending) {
@@ -520,7 +538,9 @@ std::uint32_t CustomMenu::OnScaleformEvent(EngineMenu* menu, char* data) {
     void* event = data ? *reinterpret_cast<void**>(
                              data + ids::kScaleformEventOffset)
                        : nullptr;
-    if (!event || !menu->view) return ids::kResultPassOn;
+    if (!event || !menu->view || mArmedKeeping) return ids::kResultPassOn;
+    // Nobody can see what is under the cursor.
+    if (mHidden) return ids::kResultHandled;
     VCall<HandleEventFn>(menu->view, ids::kMovieViewHandleEventSlot)(menu->view,
                                                                     event);
     const std::uint32_t type = *reinterpret_cast<std::uint32_t*>(event);
@@ -562,11 +582,12 @@ std::uint32_t CustomMenu::OnUserEvent(char* data) {
     const char* name = data ? *reinterpret_cast<const char**>(
                                   data + ids::kUserEventNameOffset)
                             : nullptr;
-    if (!name || mOverlay) return ids::kResultPassOn;
+    if (!name || mOverlay || mArmedKeeping) return ids::kResultPassOn;
     if (_stricmp(name, kCancelEvent) == 0) {
         if (mInput.cancel) mInput.cancel();
         return ids::kResultHandled;
     }
+    if (mHidden) return ids::kResultHandled;
     if (mInput.pressed && mInput.pressed(name)) return ids::kResultHandled;
     double x = 0, y = 0;
     const bool clicks = mInput.click && !mInput.typed;
@@ -646,6 +667,7 @@ void CustomMenu::Open() {
     // that is still pending.
     if (mFailed) return;
     if (g_openGate && g_openGate(this)) return;
+    if (mKept && !mOpen) Arm(mKept);
     PostMenuMessage(mName, kMessageOpen);
     Log("menu: posted open for '%s'", mName);
 }

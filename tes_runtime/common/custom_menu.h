@@ -87,6 +87,13 @@ public:
     // The depth its next open takes on the engine's stack; 0 is the build's own.
     void SetDepth(std::uint8_t depth) { mDepth = depth; }
 
+    // Another plugin shows what this window says: its movie is not drawn. From
+    // the next open on it takes no cursor, and pauses only if `pauses`.
+    void SetHidden(bool hidden, bool pauses) {
+        mHidden = hidden;
+        mPauses = pauses;
+    }
+
     // The part of the stage on screen, as GetVisibleFrameRect reports it:
     // left, top, right, bottom. False when the movie is absent.
     bool VisibleFrame(float* rect);
@@ -108,8 +115,16 @@ public:
     std::uint32_t OnUserEvent(char* data);
     void OnFrame(EngineMenu* menu);
     void OnDraw() { if (mInput.draw) mInput.draw(); }
+    // While it is hidden, the player can walk and look around: from the next open
+    // on it pauses nothing and leaves the game's input alone.
+    void SetKeepsControls(bool keeps) { mKeepsControls = keeps; }
+
+    bool Hidden() const { return mHidden; }
+    // Whether it is open and pauses the game.
+    bool IsPausing() const { return mOpen && mArmedPausing; }
 
 private:
+    void Arm(EngineMenu* menu);
     bool LoadView(EngineMenu* menu);
     void* LiveView() const;
     void ApplyText(const char* variable, const char* text);
@@ -120,6 +135,11 @@ private:
     const char* mMovie;
     bool mOverlay;
     std::uint8_t mDepth = 0;
+    bool mHidden = false;
+    bool mPauses = true;
+    bool mKeepsControls = false;
+    bool mArmedPausing = true;
+    bool mArmedKeeping = false;
     bool mInstalled = false;
     bool mOpen = false;
     // Its movie failed to load; it will not open again this session.

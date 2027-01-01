@@ -935,7 +935,7 @@ bool MenuMode() { return ConversationOpen() || MenuOpening(); }
 bool GamePaused() {
     ForgetOpenedMenus();
     ReleaseHeldMenus();
-    return PausingMenuCount() > (ConversationOpen() ? 1u : 0u);
+    return PausingMenuCount() > (DialogueMenu().IsPausing() ? 1u : 0u);
 }
 
 // OpForceGreeting -> DialogueManager::startDialogue, synchronously: the

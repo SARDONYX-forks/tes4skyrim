@@ -37,9 +37,10 @@ def _source(monkeypatch, model):
 
 
 def test_listed_hull_collides_as_rendered(monkeypatch):
-    """The Palace of Vivec dome's hull is replaced by its render geometry."""
-    root, _hull, result = _source(monkeypatch, 'x/ex_vivec_pd_01.nif')
-    assert result == (root, True)
+    """The Palace of Vivec dome's hull, and the Bloodmoon cave mouth's, are replaced by their render geometry."""
+    for model in ('x/ex_vivec_pd_01.nif', 'x/ex_de_cave_entrance_01.nif'):
+        root, _hull, result = _source(monkeypatch, model)
+        assert result == (root, True)
 
 
 def test_unlisted_hull_ships_as_authored(monkeypatch):

@@ -201,8 +201,9 @@ def form_list(rec: dict, key: str) -> list:
 
 
 def mesh_path(rec: dict, model: str = '') -> str:
-    """The MODL of a record: Skyrim's own mesh (`Skyrim.GroundModel`), else `model` or its Model.MODL."""
-    return get_str(rec, 'Skyrim.GroundModel') or prefix_path(model or get_str(rec, 'Model.MODL'))
+    """A record's MODL: Skyrim's own mesh, a door's `Door.PickMesh`, else `model` or its Model.MODL."""
+    return (get_str(rec, 'Skyrim.GroundModel') or get_str(rec, 'Door.PickMesh')
+            or prefix_path(model or get_str(rec, 'Model.MODL')))
 
 
 #: Marker color on 58 of Skyrim.esm's 62 water activators.

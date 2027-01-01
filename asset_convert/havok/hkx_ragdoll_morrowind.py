@@ -9,18 +9,21 @@ ragdoll and the shipped skeleton.nif -- run their Oblivion path unchanged.
 See: docs/commentary/asset_convert_creature.md#morrowind-synthetic-ragdolls
 """
 
-import functools
 import os
 
 import numpy as np
 from asset_convert.nif.nifcore import NifFormat
 
 from asset_convert.havok.hkx_skeleton import find_skeleton_root
-from asset_convert.havok.kf_decode import decode_kf
-from asset_convert.havok.ragdoll_bone_words import is_loose_bone
+from asset_convert.havok.ragdoll_carriers_morrowind import (ClipMotion, bone_name, carriers,
+                                                            folder_clips, folder_files,
+                                                            joint_parent, local_rotation,
+                                                            scaled_nodes, without_sliders)
 from asset_convert.havok.ragdoll_math import (LIMIT_EPS, OB_TO_GAME,
-                                              capsule_inertia, mat_row_to_quat,
-                                              quat_to_mat_row)
+                                              HAVOK_PER_GAME, HAVOK_PER_SOURCE,
+                                              capsule_inertia,
+                                              mat_row_to_quat, quat_to_mat_row,
+                                              steady_inertia)
 from asset_convert.sources import source_files
 
 #: Newest NIF version that predates Havok (Morrowind's 4.0.0.2).
@@ -32,11 +35,12 @@ _RADIUS_MIN_OF_RIG = 0.0084
 _RADIUS_MAX_OF_RIG = 0.047
 #: Source mass per cubic game unit: authored Morroblivion median.
 _DENSITY = 0.0066
-#: Mass kept per joint away from the root, and heaviest over lightest body: authored Morroblivion medians, 5 rigs.
+#: Mass kept per joint away from the root: authored Morroblivion median, 5 rigs.
 _MASS_DECAY = 0.76
-_MASS_RATIO_MAX = 20.0
-#: Total SOURCE mass band: vanilla wolf 29 .. dragon 4852, times OB_TO_GAME.
-_MASS_TOTAL_BAND = (29.0 * OB_TO_GAME, 4852.0 * OB_TO_GAME)
+#: Heaviest over lightest body: vanilla Skyrim's human 3.5, dog 3, skeever 5.
+_MASS_RATIO_MAX = 5.0
+#: Total SOURCE mass band: vanilla dog 74 .. dragon 4852, times OB_TO_GAME.
+_MASS_TOTAL_BAND = (74.0 * OB_TO_GAME, 4852.0 * OB_TO_GAME)
 #: Joint limits in radians: authored Morroblivion medians over 117 joints.
 _JOINT_CONE = 0.262
 _JOINT_PLANE = 0.407
@@ -46,7 +50,7 @@ _HINGE_SPREAD = 0.01
 #: Widest hinge half-range, radians.
 _HINGE_MAX = np.radians(150.0)
 #: Longest chain of bodies that counts as a digit when three or more fan out of one body.
-_DIGIT_CHAIN = 2
+_DIGIT_CHAIN = 3
 #: bhkRigidBody fields every authored Morroblivion ragdoll body carries.
 _AUTHORED_BODY = (
     ('collision_response', 1), ('process_contact_callback_delay', 65535),
@@ -59,23 +63,11 @@ _AUTHORED_BODY = (
 _BIPED_LAYER = 8
 
 
-def _name(node) -> str:
-    """A block's name as text."""
-    raw = node.name
-    return raw.decode('latin-1') if isinstance(raw, bytes) else str(raw)
-
-
-def _folder_files(folder: str, suffix: str) -> list:
-    """The paths of the files in `folder` ending `suffix`, sorted, real or archived."""
-    return [os.path.join(folder, name) for name in source_files.listdir(folder)
-            if name.lower().endswith(suffix)]
-
-
 def _skinned_bone_names(skeleton_nif_path: str) -> set:
     """Every bone name a body NIF beside the skeleton skins to."""
     names = set()
     folder = os.path.dirname(skeleton_nif_path)
-    for path in _folder_files(folder, '.nif'):
+    for path in folder_files(folder, '.nif'):
         if os.path.basename(path).lower() == 'skeleton.nif':
             continue
         data = NifFormat.Data()
@@ -83,7 +75,7 @@ def _skinned_bone_names(skeleton_nif_path: str) -> set:
             data.read(f)
         for block in data.blocks:
             if isinstance(block, NifFormat.NiSkinInstance):
-                names.update(_name(b) for b in block.bones if b is not None)
+                names.update(bone_name(b) for b in block.bones if b is not None)
     return names
 
 
@@ -93,7 +85,7 @@ def _walk(root) -> list:
 
     def visit(node, parent, R_p, t_p):
         """Record `node`'s world transform, then recurse into NiNode children."""
-        R = _local_rotation(node) @ R_p
+        R = local_rotation(node) @ R_p
         t = np.array([node.translation.x, node.translation.y,
                       node.translation.z], dtype=float) @ R_p + t_p
         index = len(out)
@@ -115,11 +107,8 @@ def _body_bones(walked: list, skinned: set) -> set:
     it cannot find.  Neither does a bone under a non-unit SCALE, whose frame
     the ragdoll reader cannot invert.
     """
-    names = [_name(node) for node, _p, _R, _t in walked]
-    scaled = []
-    for node, parent, _R, _t in walked:
-        scaled.append(abs(float(node.scale) - 1.0) > 1e-3
-                      or (parent >= 0 and scaled[parent]))
+    names = [bone_name(node) for node, _p, _R, _t in walked]
+    scaled = scaled_nodes(walked)
     fleshy = {i for i, name in enumerate(names)
               if name in skinned and names.count(name) == 1 and not scaled[i]}
     flesh = [0] * len(walked)
@@ -185,30 +174,41 @@ def _capsule(end, extent: float) -> tuple:
     return end, float(np.clip(length * _RADIUS_OF_LENGTH, r_min, r_max))
 
 
-def _plan_capsules(walked: list, keep: set, extent: float) -> dict:
+def _plan_capsules(motion: ClipMotion, keep: set, extent: float) -> dict:
     """{index: (end, radius)} for the bodies that survive separation.
 
     Bodies the ragdoll lets collide must not overlap at rest, as no authored
     rig's do: a resting overlap pushes the pair apart for as long as the
     corpse simulates. Each such pair is thinned until it clears; a body that
-    would fall below half the rig's minimum radius is dropped instead, and
-    its children join the next body up.
+    would fall below half the rig's minimum radius is dropped instead, the
+    one of the two whose loss tears fewer joints, and its children join the
+    next body up.
     See: docs/commentary/asset_convert_creature.md#morrowind-synthetic-ragdolls
     """
-    keep = set(keep)
+    walked, keep = motion.walked, set(keep)
     while True:
         ends = _segments(walked, keep)
         caps = {i: _capsule(ends.get(i), extent) for i in keep}
         drop = _separate(walked, caps, 0.5 * _RADIUS_MIN_OF_RIG * extent)
-        if drop is None:
+        if drop:
+            keep.discard(min(drop, key=lambda i: _loss(motion, keep, i)))
+        elif (steady := without_sliders(motion, keep)) == keep:
             return caps
-        keep.discard(drop)
+        else:
+            keep = steady
 
 
-def _separate(walked: list, caps: dict, floor: float):
-    """Thin overlapping colliding capsules in place; the index to drop when thinning cannot clear one, else None."""
+def _loss(motion: ClipMotion, keep: set, index: int) -> tuple:
+    """How much dropping body `index` costs the ragdoll: its one tree, then torn joints, then its root."""
+    rest = keep - {index}
+    roots = sum(parent < 0 for parent in motion.joints(rest).values())
+    return roots > 1, len(motion.torn(rest)), index == min(keep)
+
+
+def _separate(walked: list, caps: dict, floor: float) -> list:
+    """Thin overlapping colliding capsules in place; the pair to drop one of, smaller first, when thinning fails."""
     order = sorted(caps)
-    joined = {(i, _joint_parent(walked, set(order[:k]), i))
+    joined = {(i, joint_parent(walked, set(order[:k]), i))
               for k, i in enumerate(order)}
     segs = {i: (walked[i][3], end @ walked[i][2] + walked[i][3])
             for i, (end, _r) in caps.items()}
@@ -220,11 +220,10 @@ def _separate(walked: list, caps: dict, floor: float):
             continue
         scale = 0.95 * reach / (caps[a][1] + caps[b][1])
         if min(caps[a][1], caps[b][1]) * scale < floor:
-            droppable = [i for i in (a, b) if i != order[0]]
-            return min(droppable, key=lambda i: _volume(*caps[i]))
+            return sorted((a, b), key=lambda i: _volume(*caps[i]))
         caps[a] = (caps[a][0], caps[a][1] * scale)
         caps[b] = (caps[b][0], caps[b][1] * scale)
-    return None
+    return []
 
 
 def _volume(end, radius: float) -> float:
@@ -388,10 +387,10 @@ def _clip_poses(walked: list, folder: str) -> np.ndarray:
 
     A node a clip does not animate holds its bind rotation.
     """
-    names = {_name(node): i for i, (node, _p, _R, _t) in enumerate(walked)}
-    bind = np.stack([_local_rotation(node) for node, _p, _R, _t in walked])
+    names = {bone_name(node): i for i, (node, _p, _R, _t) in enumerate(walked)}
+    bind = np.stack([local_rotation(node) for node, _p, _R, _t in walked])
     poses = [np.stack([R for _n, _p, R, _t in walked])[None]]
-    for clip in _folder_clips(folder):
+    for clip in folder_clips(folder):
         local = np.repeat(bind[None], len(clip.times), axis=0)
         for track in clip.tracks:
             if track.rotations is not None and track.bone in names:
@@ -403,19 +402,6 @@ def _clip_poses(walked: list, folder: str) -> np.ndarray:
                            local[:, i] @ world[:, parent])
         poses.append(world)
     return np.concatenate(poses)
-
-
-@functools.lru_cache(maxsize=4)
-def _folder_clips(folder: str) -> tuple:
-    """Every clip of every .kf in `folder`, decoded once per process."""
-    return tuple(clip for path in _folder_files(folder, '.kf') for clip in decode_kf(path))
-
-
-def _local_rotation(node) -> np.ndarray:
-    """A node's own rotation, row convention."""
-    m = node.rotation
-    return np.array([[m.m_11, m.m_12, m.m_13], [m.m_21, m.m_22, m.m_23],
-                     [m.m_31, m.m_32, m.m_33]], dtype=float)
 
 
 def _hinge(poses: np.ndarray, child: int, parent: int):
@@ -442,26 +428,19 @@ def _rotation_vectors(D: np.ndarray) -> np.ndarray:
     return axis / np.maximum(np.linalg.norm(axis, axis=1, keepdims=True), 1e-12) * angle[:, None]
 
 
-def _joint_parent(walked: list, body_of: dict, index: int) -> int:
-    """The body `index` joins to, or -1 for the trunk.
+def _predates_havok(data) -> bool:
+    """Whether a NIF is from before Havok, so that any body on it is ours."""
+    return 0 < getattr(data, 'version', 0) <= _PRE_HAVOK_VERSION
 
-    Authored rigs join an arm to the SPINE even where the clavicle hangs off
-    the neck, so a living creature's arms stay on its animation while only
-    the neck/head/tail chain hangs loose.  A body outside such a chain
-    therefore skips ancestors inside one.
+
+def part_inertia(data, shape, mass) -> tuple:
+    """The inertia of one ragdoll part of the rig `data`, its `shape` in game units: steadied for our own bodies.
+
+    See: docs/commentary/asset_convert_creature.md#ragdoll-bodies-on-animated-bones
     """
-    def loose(i):
-        """Whether bone `i` is a loose-while-alive chain link."""
-        return is_loose_bone(_name(walked[i][0]))
-
-    parent, fallback = walked[index][1], -1
-    while parent >= 0:
-        if parent in body_of:
-            if loose(index) or not loose(parent):
-                return parent
-            fallback = parent if fallback < 0 else fallback
-        parent = walked[parent][1]
-    return fallback
+    if _predates_havok(data):
+        return steady_inertia(shape, mass, HAVOK_PER_GAME)
+    return capsule_inertia(shape, mass)
 
 
 def attach_synthetic_bodies(data, skeleton_nif_path: str) -> int:
@@ -470,7 +449,7 @@ def attach_synthetic_bodies(data, skeleton_nif_path: str) -> int:
     A no-op on any NIF newer than Morrowind's, on a rig that already carries
     collision, and on one whose folder holds no skinned body mesh.
     """
-    if not 0 < getattr(data, 'version', 0) <= _PRE_HAVOK_VERSION:
+    if not _predates_havok(data):
         return 0
     try:
         walked = _walk(find_skeleton_root(data))
@@ -479,20 +458,22 @@ def attach_synthetic_bodies(data, skeleton_nif_path: str) -> int:
     if any(getattr(n, 'collision_object', None) is not None
            for n, _p, _R, _t in walked):
         return 0
+    folder = os.path.dirname(skeleton_nif_path)
     keep = _body_bones(walked, _skinned_bone_names(skeleton_nif_path))
     if not keep:
         return 0
-    keep = _drop_digits(walked, keep)
+    motion = ClipMotion(walked, folder)
+    keep = _drop_digits(walked, carriers(motion, keep))
 
     worlds = np.asarray([walked[i][3] for i in keep])
     extent = max(1.0, float(np.linalg.norm(worlds.max(0) - worlds.min(0))))
-    caps = _plan_capsules(walked, keep, extent)
-    poses = _clip_poses(walked, os.path.dirname(skeleton_nif_path))
+    caps = _plan_capsules(motion, keep, extent)
+    poses = _clip_poses(walked, folder)
     body_of, depth = {}, {}
     for i in sorted(caps):
         node, _parent, R, t = walked[i]
         blocks = _make_body(node, R, t, *caps[i])
-        parent = _joint_parent(walked, body_of, i)
+        parent = joint_parent(walked, body_of, i)
         body_of[i] = blocks[1]
         depth[i] = depth[parent] + 1 if parent >= 0 else 0
         if parent >= 0:
@@ -521,5 +502,5 @@ def _normalize_mass(bodies: list, depths: list) -> None:
         end = (shape.second_point.x, shape.second_point.y,
                shape.second_point.z)
         (body.inertia.m_11, body.inertia.m_22,
-         body.inertia.m_33) = capsule_inertia(
-            (shape.radius, (0.0, 0.0, 0.0), end), body.mass)
+         body.inertia.m_33) = steady_inertia(
+            (shape.radius, (0.0, 0.0, 0.0), end), body.mass, HAVOK_PER_SOURCE)

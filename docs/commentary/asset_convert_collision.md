@@ -209,6 +209,11 @@ box, but this hull is an open shell (ray parity is mixed at the door). So the
 model is listed by hand, and a listed model
 collides with its render geometry, the path a mesh with no hull takes.
 
+The second listed model is Bloodmoon's `ex_de_cave_entrance_01`: its hull closes
+the mouth of the cave, far in front of the door inside. Growing the door
+([doors are measured where they stand](asset_convert_nif.md#doors-measured-where-they-stand))
+cannot reach through it.
+
 ## MO_SYS_FIXED (7) statics simulated as clutter — "floating / spinning / on its side" (SOLVED 2026-07-28)
 <a id="mosysfixed-statics-simulated-as-clutter"></a>
 Third-party plugin statics (streetlights, beds, tables, shrines, chests, torches) tipped onto their sides, drifted, or spun off through the air on cell load.

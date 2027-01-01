@@ -14,6 +14,8 @@ See: docs/commentary/asset_convert_nif.md#morrowind-door-animation
 
 import math
 
+import numpy as np
+
 from asset_convert.nif.nifcore import NifFormat
 
 from asset_convert.collision.cms import decode_cms_materials
@@ -388,26 +390,18 @@ def _widen_panel(shape, seen) -> bool:
     return True
 
 
-def _shift(point, axis: int, delta: float) -> tuple:
-    """`point` moved by `delta` along `axis`."""
-    moved = list(point)
-    moved[axis] += delta
-    return tuple(moved)
-
-
-def _extrude(tris, axis: int, reach: float) -> list:
-    """Each triangle swept `reach` either way along `axis`: 8 per triangle."""
-    out = []
-    for tri in tris:
-        front = tuple(_shift(p, axis, +reach) for p in tri)
-        back = tuple(_shift(p, axis, -reach) for p in tri)
-        out.append(front)
-        out.append((back[2], back[1], back[0]))
-        for i in range(3):
-            j = (i + 1) % 3
-            out.append((front[i], back[i], back[j]))
-            out.append((front[i], back[j], front[j]))
-    return out
+def swept(tris, axis: int, low: float, high: float) -> np.ndarray:
+    """(N, 3, 3) `tris` swept `low` down and `high` up `axis`: 8 per triangle, its copies together."""
+    tris = np.asarray(tris, dtype=np.float64).reshape(-1, 3, 3)
+    up, down = tris.copy(), tris.copy()
+    up[:, :, axis] += high
+    down[:, :, axis] -= low
+    parts = [up, down[:, ::-1]]
+    for i in range(3):
+        j = (i + 1) % 3
+        parts.append(np.stack([up[:, i], down[:, i], down[:, j]], axis=1))
+        parts.append(np.stack([up[:, i], down[:, j], up[:, j]], axis=1))
+    return np.stack(parts, axis=1).reshape(-1, 3, 3)
 
 
 def give_door_reach(tris, reach: float) -> list:
@@ -425,7 +419,8 @@ def give_door_reach(tris, reach: float) -> list:
     axis = spans.index(min(spans))
     if spans[axis] >= 2.0 * reach:
         return tris
-    return _extrude(tris, axis, reach - spans[axis] / 2.0)
+    more = reach - spans[axis] / 2.0
+    return [tuple(map(tuple, tri)) for tri in swept(tris, axis, more, more).tolist()]
 
 
 def _deepen_mesh(body) -> bool:

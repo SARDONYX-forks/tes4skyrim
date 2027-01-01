@@ -17,6 +17,10 @@ import numpy as np
 MAX_ANISO = 6.5
 #: Oblivion Havok units to game units.
 OB_TO_GAME = 7.0
+#: Skyrim Havok lengths per source (Oblivion) Havok length, and per game unit.
+HAVOK_PER_SOURCE, HAVOK_PER_GAME = 0.1, 1.0 / 69.99125
+#: Least moment of inertia over mass of a synthesized body, in Skyrim Havok units: vanilla's dog 0.012, human 0.015.
+MIN_GYRATION = 0.012
 
 
 def quat_to_mat_row(q):
@@ -176,3 +180,10 @@ def capsule_inertia(shape, mass):
         diag = [min(x, lo * MAX_ANISO) for x in diag]
         diag = [max(x, max(diag) / MAX_ANISO) for x in diag]
     return tuple(max(x, 1e-6) for x in diag)
+
+
+def steady_inertia(shape, mass, havok_per_unit):
+    """`capsule_inertia`, each at least MIN_GYRATION of the mass; `havok_per_unit` scales `shape`."""
+    floor = MIN_GYRATION * mass / havok_per_unit ** 2
+    return tuple(max(float(moment), floor) for moment in capsule_inertia(shape, mass))
+

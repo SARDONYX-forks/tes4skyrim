@@ -145,6 +145,7 @@ from .base.owned_records import (
     create_tes4_special_records,
     create_vtyp_records,
 )
+from .base.door_pick import plan_door_picks
 from .base.equivalents import (VTYP_EDID_BY_FID, morrowind_lockpick_substitutions,
                                set_run_item_substitutions)
 from .base.race_factions import build_race_factions
@@ -1413,6 +1414,15 @@ def _new_plugin_writer(masters: list, is_esm: bool, export_dir: str):
     return writer
 
 
+def _prescan_collision(by_type: dict, ctx, export_dir, plugin_out_dir, step_done) -> None:
+    """Bring the mesh caches up to date, then grow the doors whose placement hides them from the crosshair."""
+    _prescan_mesh_caches(export_dir, plugin_out_dir, step_done)
+    picks = plan_door_picks(by_type, getattr(ctx, 'master_export', None), export_dir, plugin_out_dir)
+    if picks:
+        print(f"  Doors given collision the crosshair reaches: {picks}")
+    step_done('door picks')
+
+
 def _run_prescans(st: ImportState, all_records: list, num_new_masters: int,
                   export_dir: str, _step_done) -> None:
     """Phase 0: every pre-scan, in order, filling `st` with what records read.
@@ -1456,7 +1466,7 @@ def _run_prescans(st: ImportState, all_records: list, num_new_masters: int,
                            _scpt_master_export, _step_done, export_dir)
     _prescan_vendor_trainer(by_type, ctx, writer, export_dir,
                             os.path.basename(st.output_path), st.num_tes4_masters, _step_done)
-    _prescan_mesh_caches(export_dir, st.plugin_out_dir, _step_done)
+    _prescan_collision(by_type, ctx, export_dir, st.plugin_out_dir, _step_done)
     create_recipes(writer, by_type, getattr(ctx, 'master_export', None))
     _prescan_furniture_and_actors(by_type, ctx, writer, export_dir, _step_done, st)
     st.pack_plan, st.pack_ctx, st._script_vars = _prescan_package_plan(

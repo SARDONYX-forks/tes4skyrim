@@ -47,7 +47,6 @@ import sys
 import numpy as np
 
 from asset_convert.havok.ragdoll_math import (OB_TO_GAME, bone_worlds,
-                                              capsule_inertia,
                                               mat_row_to_quat,
                                               quat_to_mat_row, unit, v4,
                                               widen_limits)
@@ -55,7 +54,8 @@ from asset_convert.havok.hkx_xml import fmt_vec
 from asset_convert.havok import hkx_xml
 from asset_convert.havok.ragdoll_bone_words import (AXIAL_WORDS, bone_words,
                                                     is_loose_bone)
-from asset_convert.havok.hkx_ragdoll_morrowind import attach_synthetic_bodies, capsule_mesh_bodies
+from asset_convert.havok.hkx_ragdoll_morrowind import (attach_synthetic_bodies,
+                                                          capsule_mesh_bodies, part_inertia)
 from asset_convert.nif.nifcore import NifFormat
 from asset_convert.sources import source_files
 
@@ -508,7 +508,7 @@ def extract_ragdoll(skeleton_nif_path: str, bones: list):
     constrained tree; unconstrained bodies (atronach rocks, detached
     skeleton-creature clusters) get synthetic vanilla-template joints to
     their nearest body-carrying ancestor (see plan_ragdoll_tree)."""
-    plan = plan_ragdoll_tree(read_rig(skeleton_nif_path))
+    plan = plan_ragdoll_tree(rig := read_rig(skeleton_nif_path))
     if plan is None:
         return None
 
@@ -661,7 +661,7 @@ def extract_ragdoll(skeleton_nif_path: str, bones: list):
         parts.append(p)
 
     for p in parts:
-        p.inertia = capsule_inertia(p.shape, p.mass)
+        p.inertia = part_inertia(rig, p.shape, p.mass)
     return parts
 
 

@@ -3312,6 +3312,15 @@ bare and explicit) read and write. A persuasion's TEMPORARY change lives only
 inside the open conversation and is folded into the base when it ends (below),
 so a save never carries it.
 
+### <a id="old-topic-names"></a>Topics saved under a translated name
+
+**Code:** `script_tables.cpp` (`TopicOfOldName`), `dialogue_state.cpp` (`KnownTopicKey`)
+
+In TES3 a topic's name is also its id. A save made while the ids themselves were translated knows its topics by those
+names, and with the ids of the source language again none of them would be known. A translation can ship
+`old_topic_names.txt` (`topic id=old name`) in the sidecar's folder: the topics are found again on load, and the next
+save has their ids.
+
 ## <a id="npc-stats"></a>The speaker's stats: `NPC_.txt` carries what OpenMW derives
 
 **Code:** `tes5_import/dialogue/morrowind_autocalc.py`,

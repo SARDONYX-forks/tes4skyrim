@@ -325,6 +325,19 @@ int RichPlayer(const std::string&) { return 1000; }
 void RecordHours(int hours) { g_hoursAdvanced = hours; }
 void RecordTrip(const TravelDest& dest) { g_wentTo = dest.name; }
 
+void OldTopicNameCases() {
+    std::printf("topics saved under a translated name\n");
+    const std::string before = State().Serialize();
+    State().Reset();
+    State().LearnTopic("Altes=Thema");
+    State().LearnTopic("other topic");
+    State().Deserialize(State().Serialize());
+    Check(State().KnowsTopic("sample topic") && !State().KnowsTopic("altes=thema"),
+          "a topic saved under its translated name is known by its id");
+    Check(State().KnowsTopic("other topic"), "and any other as it was");
+    State().Deserialize(before);
+}
+
 // TravelWindow's fares. With the fixture's stats the haggle term is 1.1125:
 // player (5 + 3 + 6) * 1.25 = 17.5 against the actor's (20 + 4 + 8) * 1.25 =
 // 40, so buying costs 0.01 * (100 - 0.5 * (17.5 - 40)) of the base.
@@ -2074,6 +2087,7 @@ void Cases() {
     GlobalScriptCases(context);
     SharedLocalsCases(context);
     StartScriptCases();
+    OldTopicNameCases();
     TravelCases();
     StatCases(context);
     DispositionReappliesFight(context);

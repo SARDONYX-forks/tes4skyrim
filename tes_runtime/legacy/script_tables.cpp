@@ -53,6 +53,8 @@ LayeredTable<SayLineDef> g_sayLines{false};
 LayeredTable<FormRef> g_refs;
 LayeredTable<FormRef> g_bases;
 LayeredTable<FormRef> g_cells;
+// Topic names of an install whose ids were translated, by the lowercased name.
+std::unordered_map<std::string, std::string> g_oldTopicNames;
 // Exterior names by TES3 grid, `x|y`.
 LayeredTable<std::string> g_exteriorNames{false};
 // Region ids by TES3 grid `x|y`, or by lowercased quasi-exterior name.
@@ -94,6 +96,8 @@ constexpr const char* kFileBases = "bases_formid.txt";
 
 // The CELL of each named interior and the WORLDSPACE of each named exterior.
 constexpr const char* kFileCells = "cells_formid.txt";
+// `topic id=old name`, which a translation ships for saves made when the ids themselves were translated.
+constexpr const char* kFileOldTopics = "old_topic_names.txt";
 // Skyrim keeps no name on an exterior CELL, so GetPCCell reads these outdoors.
 constexpr const char* kFileExteriorNames = "exterior_names.txt";
 // The region each exterior grid and quasi exterior lies in, for the weather.
@@ -671,6 +675,7 @@ void ClearScriptTables() {
     g_refs.clear();
     g_bases.clear();
     g_cells.clear();
+    g_oldTopicNames.clear();
     g_exteriorNames.clear();
     g_cellRegions.clear();
     g_markers.clear();
@@ -821,6 +826,10 @@ void LoadRecordRows(int layer, const std::string& pluginDir) {
     ForEachRow(pluginDir + kFileCells,
                [layer](const std::string& name, const std::string& value) {
                    g_cells.Add(layer, Lower(name), ParseFormRef(value));
+               });
+    ForEachRow(pluginDir + kFileOldTopics,
+               [](const std::string& topic, const std::string& name) {
+                   g_oldTopicNames.emplace(Lower(name), topic);
                });
     ForEachRow(pluginDir + kFileExteriorNames,
                [layer](const std::string& grid, const std::string& name) {
@@ -1323,6 +1332,11 @@ const FormRef* FindCell(const std::string& cell) {
 }
 
 std::size_t CellCount() { return g_cells.size(); }
+
+std::string TopicOfOldName(const std::string& name) {
+    const auto found = g_oldTopicNames.find(Lower(name));
+    return found == g_oldTopicNames.end() ? name : found->second;
+}
 
 const std::string* FindExteriorName(int x, int y) {
     return g_exteriorNames.Find(std::to_string(x) + "|" + std::to_string(y));

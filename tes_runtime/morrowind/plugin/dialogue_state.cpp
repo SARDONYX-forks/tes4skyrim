@@ -502,6 +502,14 @@ DialogueState::Running MigrateRunning(const std::vector<std::string>& f) {
             LayerName(ScriptSourceLayer(f[1]))};
 }
 
+// A known topic's key; one saved under a translated name is found by the topic it was.
+template <typename KeyOf>
+std::string KnownTopicKey(const std::string& saved, KeyOf key) {
+    const std::string name = SplitStateKey(saved).second;
+    const std::string topic = TopicOfOldName(name);
+    return topic == name ? key(saved) : Key(topic);
+}
+
 std::size_t DialogueState::Deserialize(const std::string& text) {
     Reset();
     std::istringstream in(text);
@@ -534,7 +542,7 @@ std::size_t DialogueState::Deserialize(const std::string& text) {
         else if (kind == "X" && n == 4) mReactions[{key(f[1]), key(f[2])}] = Int(f[3]);
         else if (kind == "S" && v1 && n >= 2) mRunning[key(f[1])] = MigrateRunning(f);
         else if (kind == "S" && n == 4) mRunning[key(f[1])] = {f[2], f[3]};
-        else if (kind == "K" && n == 2) mKnownTopics.insert(key(f[1]));
+        else if (kind == "K" && n == 2) mKnownTopics.insert(KnownTopicKey(f[1], key));
         else if (kind == "A" && n == 4) mAiSettings[{key(f[1]), Int(f[2])}] = Int(f[3]);
         else if (kind == "M" && n == 3) mMovementFlags[{key(f[1]), Int(f[2])}] = true;
         else if (kind == "W" && n == 2 && Int(f[1]) >= 0 &&

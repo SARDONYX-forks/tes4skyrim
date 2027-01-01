@@ -89,7 +89,7 @@ _MARKER_EXTRA = 'mrk'
 _MARKER_SHAPE_PREFIX = 'tri editormarker'
 
 #: Models whose RootCollisionNode hull seals a placed door's pick; they collide as rendered.
-_RENDER_COLLISION_MODELS = frozenset({'x/ex_vivec_pd_01.nif'})
+_RENDER_COLLISION_MODELS = frozenset({'x/ex_vivec_pd_01.nif', 'x/ex_de_cave_entrance_01.nif'})
 
 #: Skin partition limits; the values every vanilla Skyrim partition uses.
 _MAX_BONES_PER_PARTITION = 4
@@ -372,7 +372,7 @@ def _count(stats, key: str, amount: int = 1) -> None:
         stats[key] = stats.get(key, 0) + amount
 
 
-def _recompute_bsx(root) -> None:
+def recompute_bsx(root) -> None:
     """Replace the BSXFlags the collision-less tree earned with a fresh one."""
     keep = [e for e in root.extra_data_list
             if e is not None and not isinstance(e, NifFormat.BSXFlags)]
@@ -417,7 +417,7 @@ def attach_morrowind_collision(root, stats=None) -> bool:
         obj = build_collision(root, tris, _loose_item_mass(root), own)
         if obj is not None:
             root.collision_object = obj
-            _recompute_bsx(root)
+            recompute_bsx(root)
             built = True
     owner = source_children_owner(root)
     rcn = find_collision_node(owner)
@@ -466,7 +466,7 @@ def animate_doors(data, stats=None) -> int:
     animated = 0
     for root in data.roots:
         if root is not None and animate_morrowind_door(root):
-            _recompute_bsx(root)
+            recompute_bsx(root)
             animated += 1
     _count(stats, 'mw_doors_animated', animated)
     return animated

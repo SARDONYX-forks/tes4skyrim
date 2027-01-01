@@ -123,7 +123,7 @@ _BOX_FACES = ((0, 1, 2), (0, 2, 3), (4, 6, 5), (4, 7, 6),
               (2, 6, 7), (2, 7, 3), (3, 7, 4), (3, 4, 0))
 
 
-def _aabb_tris(x0, y0, z0, x1, y1, z1):
+def aabb_tris(x0, y0, z0, x1, y1, z1):
     c = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
          (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
     return [(c[i], c[j], c[k]) for (i, j, k) in _BOX_FACES]
@@ -143,7 +143,7 @@ def _convex_hull_tris(pts):
         xs = [p[0] for p in pts]
         ys = [p[1] for p in pts]
         zs = [p[2] for p in pts]
-        return _aabb_tris(min(xs), min(ys), min(zs), max(xs), max(ys), max(zs))
+        return aabb_tris(min(xs), min(ys), min(zs), max(xs), max(ys), max(zs))
 
 
 def _facing(tri):
@@ -255,21 +255,21 @@ def _solid_tris(shape, n, s):
     if n == 'bhkBoxShape':
         d = shape.dimensions
         hx, hy, hz = d.x * s, d.y * s, d.z * s
-        return _aabb_tris(-hx, -hy, -hz, hx, hy, hz)
+        return aabb_tris(-hx, -hy, -hz, hx, hy, hz)
 
     if n == 'bhkCapsuleShape':
         p1, p2 = shape.first_point, shape.second_point
         r = shape.radius * s
         a = (p1.x * s, p1.y * s, p1.z * s)
         b = (p2.x * s, p2.y * s, p2.z * s)
-        return _aabb_tris(min(a[0], b[0]) - r, min(a[1], b[1]) - r,
+        return aabb_tris(min(a[0], b[0]) - r, min(a[1], b[1]) - r,
                           min(a[2], b[2]) - r,
                           max(a[0], b[0]) + r, max(a[1], b[1]) + r,
                           max(a[2], b[2]) + r)
 
     if n == 'bhkSphereShape':
         r = shape.radius * s
-        return _aabb_tris(-r, -r, -r, r, r, r)
+        return aabb_tris(-r, -r, -r, r, r, r)
 
     return []
 

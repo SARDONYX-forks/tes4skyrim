@@ -76,7 +76,7 @@ def _body(mass):
 
 
 def test_mass_falls_off_down_the_joint_tree_within_the_ratio_cap():
-    """Volume total is kept; shares shrink per joint and the lightest keeps 1/20 of the heaviest."""
+    """Volume total is kept; shares shrink per joint and the lightest keeps its floor."""
     depths = list(range(16))
     bodies = [_body(100.0) for _ in depths]
     rig._normalize_mass(bodies, depths)

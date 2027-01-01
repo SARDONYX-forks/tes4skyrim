@@ -2859,6 +2859,41 @@ Scope, each from an authored source:
   is a non-panel teleport trigger (steps, bookshelf, skull, platform).
 
 
+<a id="doors-measured-where-they-stand"></a>
+
+### Doors are measured where they stand, and grown until the pick reaches them
+
+**Code:** `tes5_import/base/door_pick.py`, `asset_convert/nif/door_pick_mesh.py`
+
+`LOAD_DOOR_REACH` is one depth for every door, and some placements need more: the
+ladders and trapdoors of Bamz-Amschend (Tribunal) answered only with `tcl`
+(reported in game, 2026-12-31). So the import looks at every teleport door the
+way its player does. Two eyes stand 120 units over the floor, one where the
+door's own traveler lands and one 90 units from the panel, and each casts 45
+rays across it. The door can be picked when at least 5 rays hit it 5 units
+before anything else. A door nobody is sent to, or whose landing is over 600
+units away, is looked at from eight directions instead.
+
+A door that fails is grown toward the player in steps of 4, thinnest axis first,
+40 at most. The growth belongs to the base: every placement's need is joined,
+then cut back until no traveler lands inside the panel (28 units on
+`ex_colony_door02` had put a landing inside the door). The DOOR record then
+names a mesh of its own, `<model>_pick<low xyz>_<high xyz>.nif`, whose only
+difference is its collision. A door base that a master owns is overridden;
+`door_picks.json` beside the master's export keeps its growth, so a plugin never
+ships less than its master.
+
+A door that carries no collision at all gets a slab as large as its bounds.
+
+**Doors a quest hides stay hidden.** What lies over a door and is taken away by a
+script is a lid: an activator whose script only removes it, one wearing a door's
+model, or one a script moves or disables by name. A door that only a lid covers
+is not grown (the strongholds' locked doors, the trapdoor of Shishi).
+
+Measured over the real exports, bases given a mesh: Morrowind 18, Bloodmoon 20,
+Tribunal 6. Every teleport door of Bloodmoon (229) and Tribunal (249) can then be
+picked, and 3,115 of Morrowind's 3,116; the last is Shishi's.
+
 ## Morrowind surface materials
 <a id="morrowind-surface-materials"></a>
 

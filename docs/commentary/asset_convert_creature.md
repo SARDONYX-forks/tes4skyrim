@@ -3827,7 +3827,7 @@ Capsule proportions are measured off 176 authored bodies on 7 Morroblivion
 rigs of the same creatures (`temp/probe_capsule_ratios.py`), in game units:
 radius/length median 0.30, radius/extent p10 0.0084 and p90 0.047, source mass
 per cubic unit median 0.0066. The total is clamped into the vanilla band
-(wolf 29 .. dragon 4852) because these rigs are authored at scales spanning
+(dog 74 .. dragon 4852) because these rigs are authored at scales spanning
 400x.
 
 **Death spasm (fixed 2026-12-02, confirmed on the headless instance).** The
@@ -3847,7 +3847,7 @@ clips alone. The census and probes are one-offs in `temp/mw_bow_death/`
 - **No digit bodies.** The authored rigs give a hand or foot at most one
   finger or toe; ours gave every skinned finger and toe segment a body
   (nix-hound 46 against 26). `_drop_digits`: where three or more chains of
-  at most two bodies fan out of a limb's end, only the first chain's first
+  at most three bodies fan out of a limb's end, only the first chain's first
   body stays. A limb's end is a body two or more joints from the root. A first
   version without that condition stripped the dwarven centurion spider's
   legs (they fan out of its trunk), leaving it 4 bodies instead of 15. A
@@ -3859,8 +3859,8 @@ clips alone. The census and probes are one-offs in `temp/mw_bow_death/`
   0.88, 0.76; median 0.76), and the heaviest body is 5 to 40x the lightest
   (median 20). Volume-based masses gave 43 to 111x (cliff racer: a 174 tail
   segment beside 1.5 wing segments). `_normalize_mass` keeps the clamped
-  volume total and spreads it as `0.76 ** depth`, floored at 1/20 of the
-  heaviest.
+  volume total and spreads it as `0.76 ** depth`. The floor was 1/20 of the
+  heaviest and is now 1/5: see [below](#ragdoll-bodies-on-animated-bones).
 - **Elbows and knees are hinges.** In Morrowind's own clips every forearm and
   calf turns about exactly one axis (off-axis spread 0.000), and the
   authors made those joints hinges. `_hinge` makes a joint a
@@ -3885,6 +3885,44 @@ corpse, 0-255, seconds 4-9 after the kill): skeleton archer 0.44 on the
 first build and 0.28 with clip-fitted cones, now 0.02-0.05. Nix-hound,
 guar, cliff racer, kwama worker and alit all lie at 0.01-0.04, the same as an
 empty scene.
+
+### <a id="ragdoll-bodies-on-animated-bones"></a>The bodies go on the bones the clips animate
+
+**Code:** `asset_convert/havok/ragdoll_carriers_morrowind.py`
+
+With the rules above, creatures still thrashed in play when killed or knocked
+down (reported 2026-12-31; worst on Tribunal's fabricants). Two causes.
+
+**Joints that the animation pulls apart.** A Morrowind creature is often rigid
+pieces skinned to helper bones, hung from the bones the clips animate. Two
+neighboring bodies on helpers then hold a joint across bones that move apart: on
+the spherical archer the clips moved a joint by 0.48 of the rig's size. The
+ragdoll starts from that pose, and the solver throws the pieces. `carriers`:
+
+- a skinned bone's body goes to the nearest ancestor that a clip moves;
+- a foot has one toe body;
+- a `NonAccum` node is no trunk when the bodies have a lower one in common;
+- a joint that a living clip (not death or knockout) pulls by more than 0.08 of
+  the rig's size gets a body between its ends, when a bone there holds both halves;
+- a piece that still slides over 1.2 times that far (a tongue, a tail's end) has no
+  body and stays on its animation. When what would slide off is the bigger part (a
+  centurion sphere's torso rising out of its ball), that part is the ragdoll and
+  the ball stays animated. Dropping the torso instead left the sphere centurion 2
+  bodies of 16, too few for a ragdoll at all.
+
+`_plan_capsules` keeps to this when it drops one of two overlapping bodies: it
+drops the one that tears fewer joints, the trunk included when one tree remains.
+The hunger had lost its right thigh that way, and its calf hung from the spine.
+
+Over 100 rigs of Morrowind, Tribunal and Bloodmoon the worst pull is now under
+0.097 of the rig's size, and no rig's pull grew past the limit.
+
+**Bodies too light to hold still.** Vanilla Skyrim's heaviest body is 3 to 5
+times its lightest (human 3.5, dog 3, skeever 5) and its moments of inertia are at
+least 0.012 (dog) to 0.015 (human) of the mass, in Skyrim's Havok units.
+Ours were 20 and far smaller. `_MASS_RATIO_MAX` is 5, the lightest creature weighs
+what vanilla's dog does, and `steady_inertia` holds each moment to that minimum. It
+applies to synthesized bodies only; an authored rig keeps its own numbers.
 
 ### <a id="rig-root-by-name"></a>The rig root is found by name
 

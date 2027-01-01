@@ -260,6 +260,8 @@ void ForgetDetected();
 void TickUsedItems(void* player);
 // A save was loaded: who carries what is looked at anew.
 void ForgetUsedItems();
+// Drops where each actor was being sent: another game is loaded.
+void ForgetAiDestinations();
 // Whether `ref` is a placed actor: an id saved in one session may name
 // something else in the next.
 bool IsActorRef(void* ref);

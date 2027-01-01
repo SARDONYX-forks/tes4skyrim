@@ -2811,6 +2811,12 @@ stood at `(110, -101, 154)` for good, `GetAiPackageDone` never went true, and
 the movement tip and the rest of chargen never came (headless run from a New
 Game save, 2026-10-24).
 
+**A save on the way keeps the goal.** The engine saves the quest's aliases, so after a load the actor still runs
+the package, but the plugin's own note of the marker is gone. `AiDestinationOf` then reads the marker from the slot,
+and a revert drops the old game's notes. Before, the actor arrived and was never done: in Tribunal's duel
+(`karrodMovement`, a save with `moveCounter` 5 and Diradeni Farano on her way) Karrod stood idle for good. A follow's
+point is not in any alias and is still lost by a load.
+
 **A follow with a destination** (`AiFollow target dur x y z`) ends on OpenMW's
 own test instead (`aifollow.cpp` `execute`): the follower within
 `followDistance` of the point, in 3D -- the target's half extent + 64 + twice

@@ -342,6 +342,34 @@ void RememberAiDestination(const std::string& actor, void* marker) {
     if (marker) AiDestinations()[actor] = FormIdOf(marker);
 }
 
+// The marker a slot's package walks to: Travel's target, Escort's spot.
+void* SlotDestination(const std::string& kind, const std::string& slot) {
+    return AiAliasHolds(AiAlias(slot + (kind == "escort" ? "Where" : "Target")));
+}
+
+// Where `actor` (standing as `ref`) is being sent, or null.
+//
+// 🛑 A loaded save brings the package and its marker back in the quest's aliases but nothing of
+// AiDestinations, so the marker is read from the slot then. Without it an actor saved on its way
+// never arrives: Karrod's duel waited for good on the last of six guards stepping aside.
+// See: docs/commentary/morrowind_runtime.md#a-package-finishes-when-it-arrives
+void* AiDestinationOf(const std::string& actor, void* ref) {
+    const auto it = AiDestinations().find(actor);
+    if (it != AiDestinations().end()) return RefByRuntimeId(it->second);
+    const int slots = AiAliasIndex("slots");
+    for (const char* kind : {"travel", "escort"}) {
+        for (int n = 0; n < slots; ++n) {
+            const std::string slot = AiSlot(kind, n);
+            if (AiAliasHolds(AiAlias(slot + "Actor")) != ref) continue;
+            void* marker = SlotDestination(kind, slot);
+            RememberAiDestination(actor, marker);
+            if (marker) Log("ai: %s was on its way to marker %08X when saved", actor.c_str(), FormIdOf(marker));
+            return marker;
+        }
+    }
+    return nullptr;
+}
+
 // A follow's point, the interior it counts in (empty: outdoors only), and how
 // near the follower must come to it.
 struct FollowGoal {
@@ -402,10 +430,8 @@ float HorizontalApart(void* a, void* b) {
 // See: docs/commentary/morrowind_runtime.md#a-package-finishes-when-it-arrives
 bool ReachedAiDestination(const std::string& actor) {
     if (ReachedFollowPoint(actor)) return true;
-    const auto it = AiDestinations().find(actor);
-    if (it == AiDestinations().end()) return false;
     void* ref = OwnerRef(actor);
-    void* marker = RefByRuntimeId(it->second);
+    void* marker = ref ? AiDestinationOf(actor, ref) : nullptr;
     return ref && marker && HorizontalApart(ref, marker) <= kArrivedDistance;
 }
 
@@ -716,6 +742,11 @@ void ApplyAiSetting(const std::string& actor, int which, int value) {
 
 }  // namespace
 
+void ForgetAiDestinations() {
+    AiDestinations().clear();
+    FollowGoals().clear();
+}
+
 void* DispositionForm(const char* row) {
     const FormRef* ref = EffectForm(row);
     return ref ? Form(ref) : nullptr;
@@ -838,11 +869,6 @@ namespace {
 // OpenMW's AiTravel range (aitravel.cpp isWithinMaxRange): past it the
 // package idles, unfinished, rather than walking.
 constexpr float kTravelMaxRange = 7168.0f;
-
-// The marker a slot's package walks to: Travel's target, Escort's spot.
-void* SlotDestination(const std::string& kind, const std::string& slot) {
-    return AiAliasHolds(AiAlias(slot + (kind == "escort" ? "Where" : "Target")));
-}
 
 // 🛑 TES3 AI never leaves the actor's cell, and Skyrim's walks through doors.
 // OpenMW's AiWander with distance 0 never walks (execute and fastForward both

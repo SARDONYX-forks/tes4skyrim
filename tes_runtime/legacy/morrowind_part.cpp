@@ -231,6 +231,7 @@ const Part& MorrowindPart() {
         };
         p.revert = [] {
             mw::RevertState();
+            mw::gamecalls::ForgetAiDestinations();
             redguard::RevertRopes();
             redguard::RevertMotion();
         };

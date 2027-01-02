@@ -783,9 +783,15 @@ std::string ExteriorName(void* player) {
     return name ? *name : GmstText("sDefaultCellname", "Wilderness");
 }
 
+// The authored name, which conditions and scripts compare; the FULL in memory is what the player
+// reads, and a translation may have replaced it (Dynamic String Distributor).
+// See: docs/commentary/morrowind_runtime.md#translated-cell-names
 std::string InteriorName(void* ref) {
     void* cell = ref && g_parentCell ? g_parentCell(PapyrusVm(), 0, ref) : nullptr;
     if (!cell || !g_isInterior || !g_isInterior(PapyrusVm(), 0, cell)) return std::string();
+    const std::string* authored =
+        FindCellName(FormIdOf(cell), [cell](const FormRef& row) { return Form(&row) == cell; });
+    if (authored) return *authored;
     const char* name = *reinterpret_cast<const char**>(
         static_cast<char*>(cell) + ids::kOffCellFullName);
     return name ? name : "";

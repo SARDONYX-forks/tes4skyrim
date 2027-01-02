@@ -1995,6 +1995,10 @@ NAME, as OpenMW's `getPCRace` does. Morrowind.esm reach: 109 `SameRace`, 110
 `SameSex` and 77 `PcGender` conditions, and 117 responses naming `%PCRace` or
 `%PCClass`. Confirmed headless: the papers read "Race: Nord, Class: Warrior".
 
+A script's `Player->GetRace "Orc"` compares the id too, and the name only for a race without a row. It compared the
+name the game shows, which is another word in a translated game: none of Morrowind.esm's 22 tests could be true there
+(Malacath's quest and two scripts that set `PCRace`).
+
 ### <a id="vanilla-morrowind-chargen"></a>🛑 Vanilla Morrowind's opening is a GLOBAL, not a quest
 
 **Code:** `plugin/game_calls_query.cpp:SyncMirroredGlobals`,
@@ -3317,6 +3321,16 @@ The `D` line is the NPC's BASE disposition, which is what `ModDisposition`,
 bare and explicit) read and write. A persuasion's TEMPORARY change lives only
 inside the open conversation and is folded into the base when it ends (below),
 so a save never carries it.
+
+### <a id="translated-cell-names"></a>A translated cell name is shown, never compared
+
+**Code:** `game_calls.cpp` (`InteriorName`), `script_tables.cpp` (`FindCellName`)
+
+Dialogue conditions, `GetPCCell` and a follow's cell compare the name of an interior, and the game keeps one name per
+cell: the FULL, which doors show too. A translation that replaces it in memory (Dynamic String Distributor's
+`CELL FULL`) made each of them false. `InteriorName` therefore answers with the name of the cell's row in
+`cells_formid.txt`, and the FULL only for a cell without a row. All 1,334 interiors of Morrowind, Tribunal and Bloodmoon
+have exactly one row, equal to their FULL, so nothing changes without a translation.
 
 ### <a id="old-topic-names"></a>Topics saved under a translated name
 

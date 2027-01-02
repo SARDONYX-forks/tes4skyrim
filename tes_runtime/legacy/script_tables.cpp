@@ -53,6 +53,9 @@ LayeredTable<SayLineDef> g_sayLines{false};
 LayeredTable<FormRef> g_refs;
 LayeredTable<FormRef> g_bases;
 LayeredTable<FormRef> g_cells;
+// The same rows by the cell's id in its plugin: where it is and its authored name.
+std::unordered_multimap<std::uint32_t, std::pair<FormRef, std::string>> g_cellNames;
+constexpr std::uint32_t kIdInPlugin = 0x00FFFFFF;
 // Topic names of an install whose ids were translated, by the lowercased name.
 std::unordered_map<std::string, std::string> g_oldTopicNames;
 // Exterior names by TES3 grid, `x|y`.
@@ -675,6 +678,7 @@ void ClearScriptTables() {
     g_refs.clear();
     g_bases.clear();
     g_cells.clear();
+    g_cellNames.clear();
     g_oldTopicNames.clear();
     g_exteriorNames.clear();
     g_cellRegions.clear();
@@ -825,7 +829,9 @@ void LoadRecordRows(int layer, const std::string& pluginDir) {
                });
     ForEachRow(pluginDir + kFileCells,
                [layer](const std::string& name, const std::string& value) {
-                   g_cells.Add(layer, Lower(name), ParseFormRef(value));
+                   const FormRef cell = ParseFormRef(value);
+                   g_cells.Add(layer, Lower(name), cell);
+                   g_cellNames.emplace(cell.formId & kIdInPlugin, std::make_pair(cell, name));
                });
     ForEachRow(pluginDir + kFileOldTopics,
                [](const std::string& topic, const std::string& name) {
@@ -1329,6 +1335,13 @@ std::size_t BaseCount() { return g_bases.size(); }
 
 const FormRef* FindCell(const std::string& cell) {
     return g_cells.Find(Lower(cell));
+}
+
+const std::string* FindCellName(std::uint32_t id, const std::function<bool(const FormRef&)>& isIt) {
+    const auto rows = g_cellNames.equal_range(id & kIdInPlugin);
+    const auto row = std::find_if(rows.first, rows.second,
+                                  [&isIt](const auto& it) { return isIt(it.second.first); });
+    return row == rows.second ? nullptr : &row->second.second;
 }
 
 std::size_t CellCount() { return g_cells.size(); }

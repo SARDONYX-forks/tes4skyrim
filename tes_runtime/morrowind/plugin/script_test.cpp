@@ -338,6 +338,37 @@ void OldTopicNameCases() {
     State().Deserialize(before);
 }
 
+void CellNameCases() {
+    std::printf("the authored name of a cell\n");
+    const FormRef* cell = FindCell("sample hall");
+    Check(cell != nullptr, "the sample cell is staged");
+    if (!cell) return;
+    const auto isIt = [cell](const FormRef& row) { return row.plugin == cell->plugin; };
+    const std::string* name = FindCellName(0x0A000000 | (cell->formId & 0xFFFFFF), isIt);
+    Check(name && *name == "Sample Hall", "a loaded cell has the name of its row, in its own case");
+    Check(!FindCellName(cell->formId, [](const FormRef&) { return false; }),
+          "and another plugin's cell with that id has none");
+}
+
+void PlayerRaceCases(DialogueContext& context) {
+    std::printf("the player's race is compared by its id\n");
+    const auto answer = [&context](const char* race) {
+        State().messages.clear();
+        RunResultScript(std::string("if ( Player->GetRace \"") + race + "\" == 1 )\nMessageBox \"yes\"\nendif", context);
+        return !State().messages.empty();
+    };
+    const auto race = Hooks().race;
+    const auto raceName = Hooks().raceName;
+    Hooks().race = [](const std::string&) -> std::uint32_t { return 0x13746; };
+    Hooks().raceName = [](const std::string&) { return std::string("Shown Name"); };
+    Check(answer("Nord") && !answer("Dark Elf"), "whatever name the game shows for it");
+    Hooks().race = [](const std::string&) -> std::uint32_t { return 0x0A000800; };
+    Check(answer("Shown Name") && !answer("Nord"), "a race without a row by its name");
+    Hooks().race = race;
+    Hooks().raceName = raceName;
+    State().messages.clear();
+}
+
 // TravelWindow's fares. With the fixture's stats the haggle term is 1.1125:
 // player (5 + 3 + 6) * 1.25 = 17.5 against the actor's (20 + 4 + 8) * 1.25 =
 // 40, so buying costs 0.01 * (100 - 0.5 * (17.5 - 40)) of the base.
@@ -2088,6 +2119,7 @@ void Cases() {
     SharedLocalsCases(context);
     StartScriptCases();
     OldTopicNameCases();
+    CellNameCases();
     TravelCases();
     StatCases(context);
     DispositionReappliesFight(context);
@@ -2162,6 +2194,8 @@ void Cases() {
     Hooks().boundKeyName = nullptr;
     Check(!State().messages.empty() && State().messages.back() == "W moves, ? switches",
           "^ActionForward is the key bound to Forward; switching asks Favorites");
+
+    PlayerRaceCases(context);
 
     std::printf("the player's race, class and sex are the game's\n");
     State().className = "Warrior";

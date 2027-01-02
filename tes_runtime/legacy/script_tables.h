@@ -381,6 +381,9 @@ std::size_t BaseCount();
 // when the chain staged no such cell.
 const FormRef* FindCell(const std::string& cell);
 std::size_t CellCount();
+// The authored name of the interior with FormID `id`, whatever the game shows for it now. Ids of
+// several plugins can agree in the part that is staged, so `isIt` tells whether a row is the cell.
+const std::string* FindCellName(std::uint32_t id, const std::function<bool(const FormRef&)>& isIt);
 // The topic id that a save of an install with translated ids means by `name`, else `name`.
 // See: docs/commentary/morrowind_runtime.md#old-topic-names
 std::string TopicOfOldName(const std::string& name);

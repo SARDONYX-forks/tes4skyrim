@@ -13,6 +13,7 @@
 #include <components/interpreter/opcodes.hpp>
 
 #include "dialogue_state.h"
+#include "game_actor.h"
 #include "log.h"
 #include "npc_anim.h"
 #include "script_ops.h"
@@ -345,8 +346,9 @@ class OpGetButtonPressed : public Interpreter::Opcode0 {
     }
 };
 
-// `GetRace "name"`: the target's authored race, the player's from the
-// context; a creature or unknown actor answers 0.
+// `GetRace "name"`: the target's authored race, the player's by its TES3 id and by the name the
+// game shows only for a race no sidecar describes; a creature or unknown actor answers 0.
+// See: docs/commentary/morrowind_runtime.md#player-race-class-sex
 template <class R>
 class OpGetRace : public Interpreter::Opcode0 {
     void execute(Interpreter::Runtime& runtime) override {
@@ -354,7 +356,8 @@ class OpGetRace : public Interpreter::Opcode0 {
         const std::string wanted = PopString(runtime);
         std::string race;
         if (IEquals(actor, kPlayerId)) {
-            race = runtime.getContext().getPCRace();
+            race = GameActor(kPlayerId).PlayerRace();
+            if (race.empty()) race = runtime.getContext().getPCRace();
         } else if (const ActorDef* def = FindActor(actor)) {
             race = def->race;
         }

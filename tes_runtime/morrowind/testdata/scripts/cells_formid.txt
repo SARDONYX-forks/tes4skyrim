@@ -1,0 +1,1 @@
+Sample Hall=scripts.esm|01ABCDEF
